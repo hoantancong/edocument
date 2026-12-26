@@ -250,9 +250,11 @@ function doPost(e) {
       });
 
       if (incomingUsers.length > 0) {
-        if (usrSheet.getLastRow() > 1) {
-          usrSheet.getRange(2, 1, usrSheet.getLastRow() - 1, usrSheet.getLastColumn()).clearContent();
-        }
+        // Đảm bảo đủ 10 cột header & xóa Data Validation cũ có thể chặn role tùy biến từ BlueCore
+        const userHeaders = ['user_id', 'email', 'full_name', 'title', 'role', 'group_ids', 'status', 'need_sheet_view', 'personal_sheet_id', 'personal_sheet_url'];
+        usrSheet.getRange(1, 1, 1, 10).setValues([userHeaders]);
+        usrSheet.getRange(2, 1, Math.max(usrSheet.getMaxRows() - 1, incomingUsers.length), 10).clearDataValidations();
+
         const usrRows = incomingUsers.map(u => {
           const em = String(u.email || '').trim().toLowerCase();
           const prev = oldPsMap[em] || { id: '', url: '' };
@@ -262,15 +264,23 @@ function doPost(e) {
             em,
             String(u.full_name || em),
             String(u.title || 'Nhân viên'),
-            String(u.app_role || 'STAFF').toUpperCase(),
+            String(u.app_role || 'STAFF').trim().toUpperCase(),
             Array.isArray(u.dept_ids) ? u.dept_ids.join(',') : 'GRP_ALL',
-            String(u.status || 'ACTIVE').toUpperCase(),
+            String(u.status || 'ACTIVE').trim().toUpperCase(),
             needSheet,
             prev.id,
             prev.url,
           ];
         });
+
+        // Ghi đè dữ liệu mới TRƯỚC, sau đó mới xóa các dòng thừa phía dưới (tránh bao giờ bị trống tab Users!)
         usrSheet.getRange(2, 1, usrRows.length, 10).setValues(usrRows);
+        const lastRow = usrSheet.getLastRow();
+        const newEndRow = 1 + usrRows.length;
+        if (lastRow > newEndRow) {
+          usrSheet.getRange(newEndRow + 1, 1, lastRow - newEndRow, usrSheet.getLastColumn()).clearContent();
+        }
+        SpreadsheetApp.flush();
       }
 
       invalidateDocsCache();
