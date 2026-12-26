@@ -23,7 +23,17 @@ function resolveCurrentUser(demoEmail) {
   }
 
   const users = getCachedBundle().users;
-  const found = users.find(u => String(u.email || '').trim().toLowerCase() === email);
+  let found = users.find(u => String(u.email || '').trim().toLowerCase() === email);
+
+  // Tự phục hồi trong DEMO_MODE: nếu email mặc định (mai@demo.org) đã được đổi sang Gmail thật,
+  // tự động chọn nhân sự ACTIVE đầu tiên trong tab Users thay vì báo lỗi trắng trang.
+  if (!found && cfg.demoMode) {
+    found = users.find(u => String(u.status || '').trim().toUpperCase() === 'ACTIVE');
+    if (found) {
+      email = String(found.email || '').trim().toLowerCase();
+    }
+  }
+
   if (!found) {
     return null;
   }
