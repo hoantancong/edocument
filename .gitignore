@@ -1,5 +1,6 @@
 # Google Apps Script / clasp secrets (KHÔNG BAO GIỜ commit lên GitHub!)
 .clasprc.json
+.clasp.json
 .clasp.prod.json
 .clasp.dev.json
 .env
