@@ -10,7 +10,7 @@ function doGet(e) {
     template.initialVersion = String(params.v || '');
 
     return template.evaluate()
-      .setTitle('Cổng Quy trình & Tri thức Nội bộ')
+      .setTitle('BlueDocument — Quy trình & Chính sách Nội bộ')
       .addMetaTag('viewport', 'width=device-width, initial-scale=1, maximum-scale=1')
       .setXFrameOptionsMode(HtmlService.XFrameOptionsMode.DEFAULT);
   } catch (err) {
