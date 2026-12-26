@@ -1,0 +1,49 @@
+name: Auto Deploy GAS to Production
+
+on:
+  push:
+    branches: [ main ]
+  workflow_dispatch:
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+
+      - name: Verify JS syntax of all .gs files and ClientApp.html
+        run: |
+          node -e "
+            const fs = require('fs'), path = require('path');
+            for (const f of fs.readdirSync('src').filter(x => x.endsWith('.gs'))) {
+              new Function(fs.readFileSync(path.join('src', f), 'utf8'));
+              console.log('SYNTAX OK:', f);
+            }
+            const clientHtml = fs.readFileSync(path.join('src', 'ClientApp.html'), 'utf8');
+            new Function(clientHtml.replace(/^<script>/i, '').replace(/<\/script>\s*$/i, ''));
+            console.log('SYNTAX OK: ClientApp.html');
+          "
+
+      - name: Install @google/clasp
+        run: npm install -g @google/clasp
+
+      - name: Configure clasp credentials & project
+        env:
+          CLASPRC_JSON: ${{ secrets.CLASPRC_JSON }}
+          GAS_SCRIPT_ID: ${{ secrets.GAS_SCRIPT_ID }}
+        run: |
+          echo "$CLASPRC_JSON" > ~/.clasprc.json
+          printf '{"scriptId":"%s","rootDir":"src"}\n' "$GAS_SCRIPT_ID" > .clasp.json
+
+      - name: Push & Deploy (keep fixed Deployment ID)
+        env:
+          GAS_DEPLOYMENT_ID: ${{ secrets.GAS_DEPLOYMENT_ID }}
+        run: |
+          clasp push -f
+          clasp deploy -i "$GAS_DEPLOYMENT_ID" -d "Auto-deploy ${{ github.sha }}"
