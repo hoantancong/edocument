@@ -117,7 +117,8 @@ function createNewEmployee(payload, demoEmail) {
       status: 'ACTIVE',
     };
 
-    // 5. Tự động tạo Personal Google Sheet Chỉ Đọc theo đúng quyền phòng ban
+    // 5. Tự động cấp quyền mở thư mục Google Drive đúng phòng ban & tạo Personal Google Sheet
+    try { syncDriveFolderAccessForUser_(email, finalGroups, true); } catch (e) {}
     let sheetResult = { sheetId: '', sheetUrl: '', totalCount: 0, onboardingCount: 0 };
     if (needSheetView) {
       sheetResult = provisionSinglePersonalSheet_(newUserObj, newRowIndex, usersSheet);
