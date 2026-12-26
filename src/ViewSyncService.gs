@@ -89,7 +89,7 @@ function provisionSinglePersonalSheet_(userObj, rowIndex, usersSheetParam, allDo
   }
 
   if (!personalSs) {
-    const fileTitle = '[CHỈ XEM] Kho Quy trình - ' + userObj.full_name + ' (' + userObj.email + ')';
+    const fileTitle = '[CHỈ XEM] BlueDocument - ' + userObj.full_name + ' (' + userObj.email + ')';
     personalSs = SpreadsheetApp.create(fileTitle);
     sheetId = personalSs.getId();
     const file = DriveApp.getFileById(sheetId);
@@ -164,7 +164,7 @@ function syncPersonalSheetForUser_(userObj, personalSs, allDocs, groupMap) {
   renderFriendlyTab_(
     personalSs,
     'Tra_Cuu_Quy_Trinh',
-    'KHO QUY TRÌNH CÁ NHÂN: ' + userObj.full_name.toUpperCase() + ' (' + groupLabels + ') — Cập nhật: ' + nowStr,
+    'BLUEDOCUMENT CÁ NHÂN: ' + userObj.full_name.toUpperCase() + ' (' + groupLabels + ') — Cập nhật: ' + nowStr,
     'Trang CHỈ ĐỌC dành riêng cho ' + userObj.email + ' • Nhấn Ctrl + F để tìm nhanh • Bấm "📄 MỞ TÀI LIỆU" để mở bản mới nhất.',
     visibleDocs,
     groupMap
@@ -233,7 +233,7 @@ function createAndSyncSeniorViewSheet() {
   }
 
   if (!viewSs) {
-    viewSs = SpreadsheetApp.create('[CHỈ XEM] Kho Quy trình & Chính sách Toàn Tổ Chức');
+    viewSs = SpreadsheetApp.create('[CHỈ XEM] BlueDocument Toàn Tổ Chức');
     viewId = viewSs.getId();
     props.setProperty(PROP_PUBLIC_VIEW_SHEET_ID, viewId);
     try {
@@ -272,7 +272,7 @@ function syncSeniorViewSheet() {
   const nowStr = formatDateTime(new Date());
   renderFriendlyTab_(
     viewSs, 'Tra_Cuu_Quy_Trinh',
-    'KHO QUY TRÌNH & CHÍNH SÁCH TOÀN TỔ CHỨC (Cập nhật: ' + nowStr + ')',
+    'BLUEDOCUMENT TOÀN TỔ CHỨC (Cập nhật: ' + nowStr + ')',
     'Nhấn Ctrl + F để tìm nhanh • Bấm "📄 MỞ TÀI LIỆU" để mở bản mới nhất.',
     publicDocs, groupMap
   );

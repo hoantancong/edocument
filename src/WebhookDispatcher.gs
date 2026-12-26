@@ -48,7 +48,7 @@ function dispatchEvent(eventType, dataObj) {
                 'Tài liệu "' + dataObj.title + '" vừa được cập nhật lên phiên bản ' + dataObj.version + '.\n' +
                 'Nội dung thay đổi: ' + (dataObj.change_note || 'Cập nhật mới nhất') + '\n' +
                 'Người cập nhật: ' + dataObj.updated_by + '\n\n' +
-                'Vui lòng luôn tra cứu bản mới nhất trên Cổng Quy trình Nội bộ.',
+                'Vui lòng luôn tra cứu bản mới nhất trên BlueDocument.',
         });
       } catch (e) {
         Logger.log('MailApp error: ' + e.toString());
@@ -96,7 +96,7 @@ function runWeeklyFreshnessCheck() {
           subject: '[Nhắc rà soát tài liệu] ' + d.title,
           body: 'Chào bạn,\n\nTài liệu "' + d.title + '" (' + d.doc_id + ') đã đến hạn rà soát định kỳ (' +
                 String(d.next_review_date).slice(0, 10) + ').\n' +
-                'Hãy mở Cổng Quy trình Nội bộ và bấm [Vẫn còn hiệu lực] hoặc [Cập nhật bản mới] trong 30 giây nhé!',
+                'Hãy mở BlueDocument và bấm [Vẫn còn hiệu lực] hoặc [Cập nhật bản mới] trong 30 giây nhé!',
         });
       } catch (e) {}
     }
