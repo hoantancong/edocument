@@ -66,14 +66,14 @@ function generateDocMetadataWithAI(payload, demoEmail) {
 
   const props = PropertiesService.getScriptProperties();
   const apiKey = String(props.getProperty('GEMINI_API_KEY') || '').trim();
-  const model = String(props.getProperty('GEMINI_MODEL') || 'gemini-2.5-flash').trim();
+  const configuredModel = String(props.getProperty('GEMINI_MODEL') || 'gemini-flash-latest').trim();
 
   // 3. Nếu chưa cấu hình GEMINI_API_KEY -> dùng Smart Local Fallback (không gây lỗi khi Demo)
   if (!apiKey) {
     return buildLocalFallbackAiResult_(title, newText, oldText, oldVersion, docId !== '');
   }
 
-  // 4. Gọi Gemini API với định dạng JSON có cấu trúc
+  // 4. Gọi Gemini API với định dạng JSON có cấu trúc (có tự động dò model khả dụng nếu gặp 404)
   const prompt = [
     'Bạn là trợ lý chuyển đổi số cho một tổ chức phi lợi nhuận tại Việt Nam.',
     'Hãy phân tích tài liệu sau và trả về DUY NHẤT 1 JSON object có đúng 3 trường: "summary", "keywords", "change_note".',
@@ -89,50 +89,158 @@ function generateDocMetadataWithAI(payload, demoEmail) {
   ].join('\n');
 
   try {
-    const endpoint = 'https://generativelanguage.googleapis.com/v1beta/models/' +
-      encodeURIComponent(model) + ':generateContent?key=' + encodeURIComponent(apiKey);
-
-    const resp = UrlFetchApp.fetch(endpoint, {
-      method: 'post',
-      contentType: 'application/json',
-      payload: JSON.stringify({
-        contents: [{ parts: [{ text: prompt }] }],
-        generationConfig: {
-          temperature: 0.2,
-          responseMimeType: 'application/json',
-        },
-      }),
-      muteHttpExceptions: true,
-    });
-
-    const code = resp.getResponseCode();
-    const raw = resp.getContentText();
-    if (code < 200 || code >= 300) {
-      return { ok: false, message: 'Gemini API lỗi (HTTP ' + code + '): ' + raw.slice(0, 160) };
+    const callResult = callGeminiWithAutoModelFallback_(apiKey, configuredModel, prompt);
+    if (!callResult.ok) {
+      return { ok: false, message: callResult.message };
     }
 
-    const parsedResp = JSON.parse(raw);
-    const jsonText = parsedResp.candidates &&
-                     parsedResp.candidates[0] &&
-                     parsedResp.candidates[0].content &&
-                     parsedResp.candidates[0].content.parts &&
-                     parsedResp.candidates[0].content.parts[0] &&
-                     parsedResp.candidates[0].content.parts[0].text;
-
-    const aiData = JSON.parse(jsonText || '{}');
-    logActivity(user.email, 'AI_ASSIST_DOC', (docId || 'NEW') + ' | model=' + model, 1);
+    const usedModel = callResult.model;
+    const rawJsonText = String(callResult.text || '{}')
+      .replace(/^```(?:json)?\s*/i, '')
+      .replace(/\s*```$/i, '')
+      .trim();
+    const aiData = JSON.parse(rawJsonText || '{}');
+    logActivity(user.email, 'AI_ASSIST_DOC', (docId || 'NEW') + ' | model=' + usedModel, 1);
 
     return {
       ok: true,
       mode: 'GEMINI_AI',
+      model: usedModel,
       summary: String(aiData.summary || '').trim(),
       keywords: String(aiData.keywords || '').trim(),
       change_note: String(aiData.change_note || '').trim(),
-      message: '✨ Gemini AI đã tự động tóm tắt, sinh từ khóa' + (docId ? ' & so sánh với bản ' + oldVersion : '') + '!',
+      message: '✨ Gemini AI (' + usedModel + ') đã tự động tóm tắt, sinh từ khóa' + (docId ? ' & so sánh với bản ' + oldVersion : '') + '!',
     };
   } catch (e) {
     return { ok: false, message: 'Không thể gọi Gemini AI: ' + e.toString().slice(0, 180) };
   }
+}
+
+/**
+ * Gọi Gemini generateContent; nếu model mặc định/cấu hình trả về 404 (do Google ngừng cấp cho user mới),
+ * tự động gọi ListModels trên chính API key hiện tại để chọn model Gemini Flash mới nhất khả dụng và lưu cache.
+ */
+function callGeminiWithAutoModelFallback_(apiKey, preferredModel, prompt) {
+  const cache = CacheService.getScriptCache();
+  const cachedModel = cache.get('GEMINI_RESOLVED_MODEL');
+  const firstModel = (preferredModel && preferredModel !== 'gemini-2.5-flash')
+    ? preferredModel
+    : (cachedModel || 'gemini-flash-latest');
+
+  let attempt = invokeGeminiGenerateContent_(apiKey, firstModel, prompt);
+  if (attempt.ok) {
+    if (firstModel !== cachedModel) cache.put('GEMINI_RESOLVED_MODEL', firstModel, 21600);
+    return attempt;
+  }
+
+  // Nếu không phải lỗi 404 (ví dụ sai API key 400/403 hoặc hết quota 429) -> trả lỗi ngay
+  if (attempt.code !== 404) {
+    return attempt;
+  }
+
+  // Gặp 404 -> Tự động lấy danh sách model đang hoạt động cho API key này
+  const candidates = discoverAvailableGeminiModels_(apiKey);
+  const tried = {};
+  tried[firstModel] = true;
+
+  for (let i = 0; i < candidates.length && i < 4; i++) {
+    const candidate = candidates[i];
+    if (tried[candidate]) continue;
+    tried[candidate] = true;
+
+    const retry = invokeGeminiGenerateContent_(apiKey, candidate, prompt);
+    if (retry.ok) {
+      cache.put('GEMINI_RESOLVED_MODEL', candidate, 21600);
+      return retry;
+    }
+    if (retry.code !== 404) {
+      return retry;
+    }
+  }
+
+  return attempt;
+}
+
+function invokeGeminiGenerateContent_(apiKey, modelName, prompt) {
+  const cleanModel = String(modelName || '').replace(/^models\//, '').trim();
+  const endpoint = 'https://generativelanguage.googleapis.com/v1beta/models/' +
+    encodeURIComponent(cleanModel) + ':generateContent?key=' + encodeURIComponent(apiKey);
+
+  const resp = UrlFetchApp.fetch(endpoint, {
+    method: 'post',
+    contentType: 'application/json',
+    payload: JSON.stringify({
+      contents: [{ parts: [{ text: prompt }] }],
+      generationConfig: {
+        temperature: 0.2,
+        responseMimeType: 'application/json',
+      },
+    }),
+    muteHttpExceptions: true,
+  });
+
+  const code = resp.getResponseCode();
+  const raw = resp.getContentText();
+  if (code < 200 || code >= 300) {
+    return {
+      ok: false,
+      code: code,
+      model: cleanModel,
+      message: 'Gemini API lỗi (HTTP ' + code + ' | model ' + cleanModel + '): ' + raw.slice(0, 220),
+    };
+  }
+
+  const parsedResp = JSON.parse(raw);
+  const jsonText = parsedResp.candidates &&
+                   parsedResp.candidates[0] &&
+                   parsedResp.candidates[0].content &&
+                   parsedResp.candidates[0].content.parts &&
+                   parsedResp.candidates[0].content.parts[0] &&
+                   parsedResp.candidates[0].content.parts[0].text;
+
+  return { ok: true, code: code, model: cleanModel, text: jsonText || '{}' };
+}
+
+function discoverAvailableGeminiModels_(apiKey) {
+  try {
+    const url = 'https://generativelanguage.googleapis.com/v1beta/models?pageSize=100&key=' + encodeURIComponent(apiKey);
+    const resp = UrlFetchApp.fetch(url, { method: 'get', muteHttpExceptions: true });
+    if (resp.getResponseCode() !== 200) return [];
+
+    const data = JSON.parse(resp.getContentText() || '{}');
+    const models = data.models || [];
+    const valid = models
+      .filter(m => {
+        const methods = m.supportedGenerationMethods || [];
+        if (methods.indexOf('generateContent') === -1) return false;
+        const id = String(m.name || '').replace(/^models\//, '').toLowerCase();
+        if (!id.startsWith('gemini-')) return false;
+        // Bỏ các model chuyên dụng hình ảnh/âm thanh/embedding/cũ bị khóa
+        if (/embedding|imagen|veo|tts|audio|image|robotics|computer-use|deep-research|1\.0|1\.5|2\.0/.test(id)) return false;
+        return true;
+      })
+      .map(m => String(m.name || '').replace(/^models\//, ''));
+
+    // Ưu tiên: alias flash-latest -> flash mới nhất -> flash-lite -> các model gemini khác
+    valid.sort((a, b) => scoreGeminiModel_(b) - scoreGeminiModel_(a));
+    return valid;
+  } catch (e) {
+    return [];
+  }
+}
+
+function scoreGeminiModel_(id) {
+  const s = String(id || '').toLowerCase();
+  let score = 0;
+  if (s === 'gemini-flash-latest') score += 500;
+  if (s.indexOf('flash') !== -1) score += 200;
+  if (s.indexOf('lite') !== -1) score -= 20;
+  if (s.indexOf('preview') !== -1 || s.indexOf('exp') !== -1) score -= 10;
+  const verMatch = s.match(/gemini-(\d+)(?:\.(\d+))?/);
+  if (verMatch) {
+    score += parseInt(verMatch[1], 10) * 50 + parseInt(verMatch[2] || '0', 10) * 5;
+  }
+  return score;
 }
 
 function readGoogleDocTextSafe_(url, maxChars) {
