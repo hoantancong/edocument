@@ -90,14 +90,6 @@ function getDashboardData(demoEmail) {
 
   const reviewDueDocs = visibleDocs.filter(d => d.is_review_due && d.can_edit);
 
-  // Danh sách phòng ban/dự án trả về cho modal Tạo nhân sự mới (chỉ gửi khi user có quyền ADMIN/EDITOR)
-  const canManageStaff = canUserManageStaff(user);
-  const allGroupsForStaff = canManageStaff
-    ? getCachedBundle().groups
-        .filter(g => String(g.group_id) !== 'GRP_ALL')
-        .map(g => ({ group_id: String(g.group_id), group_name: String(g.group_name), group_type: String(g.group_type) }))
-    : [];
-
   return {
     ok: true,
     demoMode: cfg.demoMode,
@@ -109,8 +101,6 @@ function getDashboardData(demoEmail) {
     editableGroups: editableGroups,
     reviewDueCount: reviewDueDocs.length,
     canCreateAny: editableGroups.length > 0,
-    canManageStaff: canManageStaff,
-    allGroups: allGroupsForStaff,
   };
 }
 
