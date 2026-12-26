@@ -232,6 +232,11 @@
         ? '<button class="btn btn-secondary" onclick="openDetailModal(\'' + escapeHtml(d.doc_id) + '\', \'v1.0\')">🧪 Thử mở link bản cũ</button>'
         : '';
 
+      const hasUrl = /^https?:\/\//i.test(String(d.file_url || '').trim());
+      const openBtn = hasUrl
+        ? '<a class="btn btn-primary" href="' + escapeHtml(d.file_url) + '" target="_blank" rel="noopener noreferrer" onclick="onOpenDocumentLink(\'' + escapeHtml(d.doc_id) + '\')">📄 Mở / Tải tài liệu</a>'
+        : '<button class="btn btn-secondary" onclick="showToast(\'⚠️ Tài liệu chưa có link file_url! Hãy chạy createDemoDriveFoldersAndDocs() trong Setup.gs.\')">⚠️ Chưa có link file</button>';
+
       return '<article class="doc-card">' +
         '<div class="doc-top">' +
           '<h3 class="doc-title" onclick="openDetailModal(\'' + escapeHtml(d.doc_id) + '\', \'\')">' + escapeHtml(d.title) + '</h3>' +
@@ -245,7 +250,7 @@
           dueBadge +
         '</div>' +
         '<div class="doc-actions">' +
-          '<a class="btn btn-primary" href="' + escapeHtml(d.file_url) + '" target="_blank" rel="noopener noreferrer" onclick="onOpenDocumentLink(\'' + escapeHtml(d.doc_id) + '\')">📄 Mở / Tải tài liệu</a>' +
+          openBtn +
           '<button class="btn btn-outline" onclick="openDetailModal(\'' + escapeHtml(d.doc_id) + '\', \'\')">Chi tiết & Lịch sử</button>' +
           editBtn + archiveBtn + confirmBtn + pinBtn + oldLinkTestBtn +
         '</div>' +
@@ -278,13 +283,17 @@
           '</div>';
         }
 
+        const detailOpenHtml = /^https?:\/\//i.test(String(d.file_url || '').trim())
+          ? '<p><a class="btn btn-primary" href="' + escapeHtml(d.file_url) + '" target="_blank" rel="noopener noreferrer" onclick="onOpenDocumentLink(\'' + escapeHtml(d.doc_id) + '\')">📄 Mở bản mới nhất (' + escapeHtml(d.current_version) + ')</a></p>'
+          : '<div class="alert-banner alert-warn">⚠️ Tài liệu này chưa gắn đường dẫn file (<code>file_url</code> đang trống). Hãy chạy hàm <strong>createDemoDriveFoldersAndDocs()</strong> trong <code>Setup.gs</code> hoặc bấm <em>Cập nhật bản mới</em> để gắn link Google Docs!</div>';
+
         html += '<div class="badges">' +
           '<span class="badge badge-valid">✓ Bản mới nhất: ' + escapeHtml(d.current_version) + '</span>' +
           '<span class="badge badge-cat">Phụ trách: ' + escapeHtml(d.owner_email) + '</span>' +
           '<span class="badge badge-cat">Cập nhật: ' + escapeHtml(d.last_updated_at) + '</span>' +
         '</div>' +
         '<p>' + escapeHtml(d.summary) + '</p>' +
-        '<p><a class="btn btn-primary" href="' + escapeHtml(d.file_url) + '" target="_blank" rel="noopener noreferrer" onclick="onOpenDocumentLink(\'' + escapeHtml(d.doc_id) + '\')">📄 Mở bản mới nhất (' + escapeHtml(d.current_version) + ')</a></p>' +
+        detailOpenHtml +
         '<h4>Lịch sử phiên bản</h4>';
 
         (res.versions || []).forEach(v => {

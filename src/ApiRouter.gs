@@ -91,6 +91,127 @@ function doPost(e) {
       return jsonOut({ status: 'ok', email: targetEmail, new_status: newStatus });
     }
 
+    // ==================== 3 HANDLER CHUẨN NHẬN ĐỒNG BỘ TỪ BLUECORE ====================
+
+    if (action === 'CORE_DEPT_SYNC') {
+      const d = body.data || body;
+      const deptId = String(d.dept_id || '').trim();
+      const deptName = String(d.dept_name || '').trim();
+      const deptType = String(d.dept_type || 'DEPARTMENT').trim().toUpperCase();
+      if (!deptId || !deptName) return jsonOut({ status: 'error', message: 'Missing dept_id or dept_name' });
+
+      const sheet = getSheetByNameStrict(TABS.GROUPS);
+      const groups = sheetToObjects(TABS.GROUPS);
+      const found = groups.find(g => String(g.group_id) === deptId);
+      if (found) {
+        sheet.getRange(found._rowIndex, 2).setValue(deptName);
+        sheet.getRange(found._rowIndex, 3).setValue(deptType);
+      } else {
+        sheet.appendRow([deptId, deptName, deptType, '', '']);
+      }
+      invalidateDocsCache();
+      logActivity('bluecore_sync', 'CORE_DEPT_SYNC', deptId + ' | ' + deptName, 1);
+      return jsonOut({ status: 'ok', action: 'CORE_DEPT_SYNC', dept_id: deptId });
+    }
+
+    if (action === 'CORE_USER_UPSERT') {
+      const d = body.data || body;
+      const empId = String(d.employee_id || '').trim();
+      const email = String(d.email || '').trim().toLowerCase();
+      const fullName = String(d.full_name || '').trim();
+      const title = String(d.title || 'Nhân viên').trim();
+      const role = String(d.app_role || 'STAFF').trim().toUpperCase();
+      const status = String(d.status || 'ACTIVE').trim().toUpperCase();
+      const deptIds = Array.isArray(d.dept_ids) ? d.dept_ids : ['GRP_ALL'];
+      const groupIdsStr = deptIds.join(',');
+      const needSheetView = Boolean(d.app_options && d.app_options.need_sheet_view);
+
+      if (!email) return jsonOut({ status: 'error', message: 'Missing email' });
+
+      const sheet = getSheetByNameStrict(TABS.USERS);
+      const users = sheetToObjects(TABS.USERS);
+      const found = users.find(u => String(u.email || '').trim().toLowerCase() === email);
+
+      let targetRowIndex = 0;
+      let existingSheetId = '';
+      if (found) {
+        targetRowIndex = found._rowIndex;
+        existingSheetId = String(found.personal_sheet_id || '').trim();
+        sheet.getRange(targetRowIndex, 1).setValue(empId || found.user_id);
+        sheet.getRange(targetRowIndex, 3).setValue(fullName || found.full_name);
+        sheet.getRange(targetRowIndex, 4).setValue(title);
+        sheet.getRange(targetRowIndex, 5).setValue(role);
+        sheet.getRange(targetRowIndex, 6).setValue(groupIdsStr);
+        sheet.getRange(targetRowIndex, 7).setValue(status);
+        sheet.getRange(targetRowIndex, 8).setValue(needSheetView);
+      } else {
+        sheet.appendRow([empId || generateId('U'), email, fullName || email, title, role, groupIdsStr, status, needSheetView, '', '']);
+        targetRowIndex = sheet.getLastRow();
+      }
+
+      // Tự động cấp phát hoặc đồng bộ Personal Google Sheet đúng theo phòng ban mới!
+      let personalSheetUrl = '';
+      if (status === 'ACTIVE' && (needSheetView || existingSheetId)) {
+        try {
+          const userObj = {
+            user_id: empId || '',
+            email: email,
+            full_name: fullName || email,
+            title: title,
+            role: role,
+            group_ids: deptIds,
+            status: status,
+          };
+          const ps = provisionSinglePersonalSheet_(userObj, targetRowIndex, sheet, null, null, null, existingSheetId);
+          personalSheetUrl = ps.sheetUrl;
+        } catch (psErr) {
+          logActivity('bluecore_sync', 'PERSONAL_SHEET_WARN', email + ': ' + psErr.toString(), 0);
+        }
+      }
+
+      invalidateDocsCache();
+      logActivity('bluecore_sync', 'CORE_USER_UPSERT', email + ' | ' + role + ' | ' + groupIdsStr, 1);
+      return jsonOut({ status: 'ok', action: 'CORE_USER_UPSERT', email: email, personal_sheet_url: personalSheetUrl });
+    }
+
+    if (action === 'CORE_USER_OFFBOARDED') {
+      const d = body.data || body;
+      const email = String(d.email || '').trim().toLowerCase();
+      if (!email) return jsonOut({ status: 'error', message: 'Missing email' });
+
+      const sheet = getSheetByNameStrict(TABS.USERS);
+      const users = sheetToObjects(TABS.USERS);
+      const found = users.find(u => String(u.email || '').trim().toLowerCase() === email);
+      let revokedSheet = false;
+
+      if (found) {
+        sheet.getRange(found._rowIndex, 7).setValue('INACTIVE');
+        const sheetId = String(found.personal_sheet_id || '').trim();
+        if (sheetId) {
+          revokeViewerSafe_(sheetId, email);
+          revokedSheet = true;
+        }
+      }
+
+      // Kiểm tra tài liệu "mồ côi Owner" để cảnh báo bàn giao
+      const orphanedDocs = sheetToObjects(TABS.DOCUMENTS)
+        .filter(doc => String(doc.status).toUpperCase() === 'ACTIVE' && String(doc.owner_email).trim().toLowerCase() === email)
+        .map(doc => String(doc.doc_id));
+      if (orphanedDocs.length > 0) {
+        logActivity('bluecore_sync', 'OWNER_NEEDED_ALERT', email + ' -> ' + orphanedDocs.join(','), orphanedDocs.length);
+      }
+
+      invalidateDocsCache();
+      logActivity('bluecore_sync', 'CORE_USER_OFFBOARDED', email + ' | revokedSheet=' + revokedSheet, 1);
+      return jsonOut({
+        status: 'ok',
+        action: 'CORE_USER_OFFBOARDED',
+        email: email,
+        revoked_personal_sheet: revokedSheet,
+        orphaned_docs: orphanedDocs,
+      });
+    }
+
     if (action === 'GET_ANALYTICS_SUMMARY') {
       const logs = sheetToObjects(TABS.LOGS);
       const zeroResultSearches = logs
