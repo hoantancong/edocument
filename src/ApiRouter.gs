@@ -3,15 +3,20 @@
  */
 
 function doGet(e) {
-  const params = (e && e.parameter) ? e.parameter : {};
-  const template = HtmlService.createTemplateFromFile('Index');
-  template.initialDocId = String(params.doc || '');
-  template.initialVersion = String(params.v || '');
+  try {
+    const params = (e && e.parameter) ? e.parameter : {};
+    const template = HtmlService.createTemplateFromFile('Index');
+    template.initialDocId = String(params.doc || '');
+    template.initialVersion = String(params.v || '');
 
-  return template.evaluate()
-    .setTitle('Cổng Quy trình & Tri thức Nội bộ')
-    .addMetaTag('viewport', 'width=device-width, initial-scale=1, maximum-scale=1')
-    .setXFrameOptionsMode(HtmlService.XFrameOptionsMode.DEFAULT);
+    return template.evaluate()
+      .setTitle('Cổng Quy trình & Tri thức Nội bộ')
+      .addMetaTag('viewport', 'width=device-width, initial-scale=1, maximum-scale=1')
+      .setXFrameOptionsMode(HtmlService.XFrameOptionsMode.DEFAULT);
+  } catch (err) {
+    sendP0AlertEmail('DOGET_CRASH', 'Web App BlueDocument bị lỗi không tải được trang', err.toString(), false);
+    throw err;
+  }
 }
 
 function include(filename) {
@@ -38,7 +43,22 @@ function doPost(e) {
     const action = String(body.action || '').trim().toUpperCase();
 
     if (action === 'HEALTH_CHECK') {
-      return jsonOut({ status: 'ok', service: 'gas-knowledge-hub', timestamp: formatDateTime(new Date()) });
+      const health = runP0SystemHealthCheck();
+      if (!health.ok) {
+        return jsonOut({
+          status: 'error',
+          service: 'gas-knowledge-hub',
+          db_ok: false,
+          issues: health.issues,
+          timestamp: formatDateTime(new Date()),
+        });
+      }
+      return jsonOut({
+        status: 'ok',
+        service: 'gas-knowledge-hub',
+        db_ok: true,
+        timestamp: formatDateTime(new Date()),
+      });
     }
 
     if (action === 'EXPORT_AI_INDEXABLE_DOCS') {
@@ -197,7 +217,16 @@ function doPost(e) {
       }
 
       // Tự động gỡ quyền mở file trên TẤT CẢ thư mục Google Drive ngay khi Offboard
-      try { syncDriveFolderAccessForUser_(email, [], false); } catch (dfErr) {}
+      try {
+        syncDriveFolderAccessForUser_(email, [], false);
+      } catch (dfErr) {
+        sendP0AlertEmail(
+          'OFFBOARD_DRIVE_REVOKE_FAIL_' + email,
+          'Lỗi thu hồi quyền Google Drive khi Offboard nhân sự',
+          'Email nhân sự: ' + email + '\nLỗi: ' + dfErr.toString(),
+          true
+        );
+      }
 
       // Kiểm tra tài liệu "mồ côi Owner" để cảnh báo bàn giao
       const orphanedDocs = sheetToObjects(TABS.DOCUMENTS)
@@ -332,6 +361,12 @@ function doPost(e) {
 
     return jsonOut({ status: 'error', message: 'Unsupported action: ' + action });
   } catch (err) {
+    sendP0AlertEmail(
+      'DOPOST_CRASH',
+      'Lỗi nghiêm trọng API doPost trên BlueDocument',
+      'Lỗi: ' + err.toString() + '\nPayload snippet: ' + String((e && e.postData && e.postData.contents) || '').slice(0, 300),
+      false
+    );
     return jsonOut({ status: 'error', message: err.toString() });
   } finally {
     lock.releaseLock();
