@@ -1,0 +1,245 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+  <base target="_top">
+  <meta charset="UTF-8">
+  <title>Cổng Quy trình & Tri thức Nội bộ</title>
+  <?!= include('Styles'); ?>
+</head>
+<body>
+  <!-- Thanh Demo chuyển vai (CHỈ hiển thị khi DEMO_MODE = true trên server) -->
+  <div id="demoBar" class="demo-bar hidden">
+    <div class="demo-bar-inner">
+      <span class="demo-tag">CHẾ ĐỘ DEMO TEST</span>
+      <label for="personaSelect">Đang xem với vai trò:</label>
+      <select id="personaSelect" onchange="onSwitchPersona()"></select>
+    </div>
+  </div>
+
+  <!-- Header -->
+  <header class="app-header">
+    <div class="container header-row">
+      <div>
+        <h1 class="app-title">Kho Quy trình & Chính sách</h1>
+        <p id="userSubtitle" class="user-subtitle">Đang tải thông tin...</p>
+      </div>
+      <div class="header-actions" style="display:flex;gap:8px;flex-wrap:wrap;">
+        <button id="btnNewUser" class="btn btn-warn hidden" onclick="openNewUserModal()">👤 + Nhân sự mới</button>
+        <button id="btnNewDoc" class="btn btn-primary hidden" onclick="openEditorModal(null)">+ Thêm / Cập nhật</button>
+      </div>
+    </div>
+  </header>
+
+  <main class="container main-content">
+    <!-- Thanh tìm kiếm tức thì cho nhân viên địa bàn (Chị Mai) -->
+    <section class="search-box">
+      <div class="search-input-wrap">
+        <input
+          id="searchInput"
+          type="search"
+          placeholder="Tìm nhanh: tạm ứng, nghỉ phép, bảo vệ trẻ em..."
+          autocomplete="off"
+          oninput="onSearchInput()"
+        />
+        <button class="btn-clear" onclick="clearSearch()" title="Xóa tìm kiếm">✕</button>
+      </div>
+      <div id="categoryPills" class="pills-row"></div>
+    </section>
+
+    <!-- Cảnh báo tài liệu quá hạn rà soát (cho Chị Lan / Chị Hà / Owner) -->
+    <div id="reviewAlertBanner" class="alert-banner alert-warn hidden"></div>
+
+    <!-- Khối Bắt đầu tại đây (Onboarding theo dự án - Anh Nam) -->
+    <section id="onboardingSection" class="section-block hidden">
+      <div class="section-head">
+        <h2>⭐ Bắt đầu tại đây (Nên đọc trước)</h2>
+        <span class="section-hint">Tài liệu cốt lõi dành cho nhóm của bạn</span>
+      </div>
+      <div id="onboardingList" class="onboarding-grid"></div>
+    </section>
+
+    <!-- Danh sách tất cả tài liệu được phép xem -->
+    <section class="section-block">
+      <div class="section-head">
+        <h2 id="listHeading">Tất cả tài liệu đang hiệu lực</h2>
+        <span id="docCount" class="count-badge">0</span>
+      </div>
+      <div id="loadingState" class="loading-box">Đang tải dữ liệu an toàn từ máy chủ...</div>
+      <div id="emptyState" class="empty-box hidden">
+        Không tìm thấy tài liệu phù hợp. Hãy thử từ khóa ngắn hơn (ví dụ: <strong>tạm ứng</strong>, <strong>nghỉ phép</strong>).
+      </div>
+      <div id="docList" class="doc-list"></div>
+    </section>
+  </main>
+
+  <!-- Modal Xem Chi tiết Tài liệu + Cảnh báo Bản cũ (Chị Hà) -->
+  <div id="detailModal" class="modal-backdrop hidden" onclick="closeModalOnBackdrop(event, 'detailModal')">
+    <div class="modal-card">
+      <div class="modal-header">
+        <h3 id="detailTitle">Chi tiết tài liệu</h3>
+        <button class="btn-icon" onclick="closeModal('detailModal')">✕</button>
+      </div>
+      <div id="detailBody" class="modal-body"></div>
+    </div>
+  </div>
+
+  <!-- Modal Cập nhật nhanh < 1 phút (Chị Lan / Chị Hà / Anh Đức / Anh Nam) -->
+  <div id="editorModal" class="modal-backdrop hidden" onclick="closeModalOnBackdrop(event, 'editorModal')">
+    <div class="modal-card">
+      <div class="modal-header">
+        <h3 id="editorModalTitle">Thêm / Cập nhật tài liệu</h3>
+        <button class="btn-icon" onclick="closeModal('editorModal')">✕</button>
+      </div>
+      <form id="editorForm" class="modal-body" onsubmit="submitDocumentForm(event)">
+        <input type="hidden" id="editDocId" />
+
+        <div class="form-group">
+          <label for="editTitle">Tên tài liệu *</label>
+          <input id="editTitle" type="text" required placeholder="VD: Quy trình xin tạm ứng công tác" />
+        </div>
+
+        <div class="form-group">
+          <label for="editFileUrl">Đường dẫn file chuẩn (Google Drive / Docs / PDF) *</label>
+          <input id="editFileUrl" type="url" required placeholder="https://docs.google.com/..." />
+        </div>
+
+        <div class="form-row-2">
+          <div class="form-group">
+            <label for="editCategory">Danh mục</label>
+            <select id="editCategory">
+              <option value="Tài chính">Tài chính</option>
+              <option value="Nhân sự">Nhân sự</option>
+              <option value="Chính sách">Chính sách</option>
+              <option value="Dự án">Dự án</option>
+              <option value="Biểu mẫu">Biểu mẫu</option>
+              <option value="Hành chính">Hành chính</option>
+              <option value="Nội bộ phòng">Nội bộ phòng</option>
+              <option value="Truyền thông">Truyền thông</option>
+              <option value="CNTT & Bảo mật">CNTT & Bảo mật</option>
+              <option value="MERL & Báo cáo">MERL & Báo cáo</option>
+              <option value="Khác">Khác</option>
+            </select>
+          </div>
+
+          <div class="form-group">
+            <label for="editGroup">Phạm vi bảo mật *</label>
+            <select id="editGroup" required></select>
+          </div>
+        </div>
+
+        <div class="form-group">
+          <label for="editSummary">Tóm tắt ngắn (2 dòng để đọc nhanh trên điện thoại)</label>
+          <textarea id="editSummary" rows="2" placeholder="Tài liệu này dùng để làm gì?"></textarea>
+        </div>
+
+        <div class="form-group">
+          <label for="editKeywords">Từ khóa tìm kiếm (cách nhau dấu phẩy)</label>
+          <input id="editKeywords" type="text" placeholder="VD: tam ung, cong tac phi, di dia ban" />
+        </div>
+
+        <div class="form-group">
+          <label for="editChangeNote">Ghi chú thay đổi (khi cập nhật bản mới)</label>
+          <input id="editChangeNote" type="text" placeholder="VD: Cập nhật hạn mức mới năm 2027" />
+        </div>
+
+        <div class="checkbox-stack">
+          <label class="checkbox-row">
+            <input type="checkbox" id="editOnboarding" />
+            <span>Ghim vào mục "Bắt đầu tại đây" (Onboarding)</span>
+          </label>
+          <label class="checkbox-row">
+            <input type="checkbox" id="editNotifyStaff" checked />
+            <span>Gửi thông báo cập nhật (Email / Webhook n8n)</span>
+          </label>
+          <label class="checkbox-row">
+            <input type="checkbox" id="editContainsPii" />
+            <span>Chứa dữ liệu nhạy cảm / cá nhân (khóa chặn AI index)</span>
+          </label>
+        </div>
+
+        <div id="editorError" class="form-error hidden"></div>
+
+        <div class="modal-footer">
+          <button type="button" class="btn btn-secondary" onclick="closeModal('editorModal')">Hủy</button>
+          <button id="btnSubmitDoc" type="submit" class="btn btn-primary">Xuất bản bản mới</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- Modal Tạo Tài khoản Nhân sự Mới (Dành cho Phòng Hành chính / Nhân sự / Admin) -->
+  <div id="newUserModal" class="modal-backdrop hidden" onclick="closeModalOnBackdrop(event, 'newUserModal')">
+    <div class="modal-card">
+      <div class="modal-header">
+        <h3>👤 Tạo tài khoản Nhân sự mới & Cấp Bảng tính cá nhân</h3>
+        <button class="btn-icon" onclick="closeModal('newUserModal')">✕</button>
+      </div>
+      <form id="newUserForm" class="modal-body" onsubmit="submitNewUserForm(event, false)">
+        <div class="form-row-2">
+          <div class="form-group">
+            <label for="nuFullName">Họ và tên nhân sự *</label>
+            <input id="nuFullName" type="text" required placeholder="VD: Nguyễn Văn An" />
+          </div>
+          <div class="form-group">
+            <label for="nuEmail">Gmail / Email đăng nhập *</label>
+            <input id="nuEmail" type="email" required placeholder="VD: an.nguyen@gmail.com" />
+          </div>
+        </div>
+
+        <div class="form-row-2">
+          <div class="form-group">
+            <label for="nuTitle">Chức danh / Vị trí công việc</label>
+            <input id="nuTitle" type="text" placeholder="VD: Cán bộ địa bàn" />
+          </div>
+          <div class="form-group">
+            <label for="nuRole">Vai trò phân quyền *</label>
+            <select id="nuRole">
+              <option value="STAFF">STAFF (Nhân viên - Chỉ tra cứu)</option>
+              <option value="LEAD">LEAD (Trưởng phòng/Dự án)</option>
+              <option value="EDITOR">EDITOR (Hành chính / Nhân sự)</option>
+              <option value="ADMIN">ADMIN (Quản trị toàn hệ thống)</option>
+            </select>
+          </div>
+        </div>
+
+        <div class="form-group">
+          <label>Chọn Phòng ban / Dự án được phép xem tài liệu nội bộ:</label>
+          <div id="nuGroupsContainer" style="display:grid;grid-template-columns:1fr 1fr;gap:6px;padding:10px;background:#f8fafc;border:1px solid #e2e8f0;border-radius:8px;max-height:160px;overflow-y:auto;"></div>
+        </div>
+
+        <div class="checkbox-stack">
+          <label class="checkbox-row">
+            <input type="checkbox" id="nuNeedSheet" checked />
+            <span><strong>Tự động tạo Bảng tính Google Sheets cá nhân (Chỉ đọc)</strong> gắn Gmail này</span>
+          </label>
+          <label class="checkbox-row">
+            <input type="checkbox" id="nuSendEmail" checked />
+            <span>Gửi Email chào mừng kèm link bảng tính (áp dụng với Gmail thật)</span>
+          </label>
+        </div>
+
+        <div id="nuErrorBox" class="form-error hidden"></div>
+        <div id="nuDupNameBox" class="alert-banner alert-warn hidden">
+          <div id="nuDupNameMsg"></div>
+          <button type="button" class="btn btn-warn" style="margin-top:8px;" onclick="submitNewUserForm(null, true)">Xác nhận vẫn tạo (người khác trùng tên)</button>
+        </div>
+        <div id="nuSuccessBox" class="alert-banner hidden" style="background:#dcfce7;color:#166534;border:1px solid #86efac;"></div>
+
+        <div class="modal-footer">
+          <button type="button" class="btn btn-secondary" onclick="closeModal('newUserModal')">Đóng</button>
+          <button id="btnSubmitNewUser" type="submit" class="btn btn-primary">Tạo tài khoản & Bảng tính</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- Toast thông báo -->
+  <div id="toast" class="toast hidden"></div>
+
+  <script>
+    window.__INITIAL_DOC_ID__ = <?!= JSON.stringify(initialDocId || '') ?>;
+    window.__INITIAL_VERSION__ = <?!= JSON.stringify(initialVersion || '') ?>;
+  </script>
+  <?!= include('ClientApp'); ?>
+</body>
+</html>

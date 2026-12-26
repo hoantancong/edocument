@@ -1,0 +1,13 @@
+# Google Apps Script / clasp secrets (KHÔNG BAO GIỜ commit lên GitHub!)
+.clasprc.json
+.clasp.prod.json
+.clasp.dev.json
+.env
+.env.*
+
+# Node / OS / Editor
+node_modules/
+.DS_Store
+Thumbs.db
+*.log
+.vscode/

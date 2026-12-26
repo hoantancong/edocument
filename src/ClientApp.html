@@ -1,0 +1,528 @@
+<script>
+  let state = {
+    demoEmail: 'mai@demo.org',
+    user: null,
+    documents: [],
+    onboardingDocs: [],
+    categories: [],
+    editableGroups: [],
+    allGroups: [],
+    selectedCategory: 'ALL',
+    logSearchTimer: null,
+  };
+
+  function normalizeViClient(str) {
+    return String(str || '')
+      .toLowerCase()
+      .normalize('NFD')
+      .replace(/[\u0300-\u036f]/g, '')
+      .replace(/đ/g, 'd')
+      .replace(/[^a-z0-9\s]/g, ' ')
+      .replace(/\s+/g, ' ')
+      .trim();
+  }
+
+  // Chống XSS: luôn escape mọi chuỗi văn bản từ Google Sheets trước khi render
+  function escapeHtml(str) {
+    return String(str || '')
+      .replace(/&/g, '&amp;')
+      .replace(/</g, '&lt;')
+      .replace(/>/g, '&gt;')
+      .replace(/"/g, '&quot;')
+      .replace(/'/g, '&#39;');
+  }
+
+  function showToast(msg) {
+    const el = document.getElementById('toast');
+    el.textContent = msg;
+    el.classList.remove('hidden');
+    setTimeout(() => el.classList.add('hidden'), 3200);
+  }
+
+  function loadDashboard() {
+    document.getElementById('loadingState').classList.remove('hidden');
+    document.getElementById('emptyState').classList.add('hidden');
+    document.getElementById('docList').innerHTML = '';
+
+    google.script.run
+      .withSuccessHandler(function (res) {
+        document.getElementById('loadingState').classList.add('hidden');
+        if (!res || !res.ok) {
+          document.getElementById('userSubtitle').textContent = res ? res.message : 'Lỗi xác thực';
+          return;
+        }
+
+        state.user = res.user;
+        state.documents = res.documents || [];
+        state.onboardingDocs = res.onboardingDocs || [];
+        state.categories = res.categories || [];
+        state.editableGroups = res.editableGroups || [];
+        state.allGroups = res.allGroups || [];
+
+        // Demo bar (chỉ hiện khi DEMO_MODE = true trên server)
+        const demoBar = document.getElementById('demoBar');
+        if (res.demoMode && res.demoPersonas && res.demoPersonas.length) {
+          demoBar.classList.remove('hidden');
+          const sel = document.getElementById('personaSelect');
+          sel.innerHTML = res.demoPersonas.map(p =>
+            '<option value="' + escapeHtml(p.email) + '"' + (p.email === res.user.email ? ' selected' : '') + '>' +
+            escapeHtml(p.full_name) + ' [' + escapeHtml(p.role) + ']</option>'
+          ).join('');
+        } else {
+          demoBar.classList.add('hidden');
+        }
+
+        document.getElementById('userSubtitle').textContent =
+          res.user.full_name + ' • ' + res.user.title + ' (' + res.user.role + ')';
+
+        document.getElementById('btnNewDoc').classList.toggle('hidden', !res.canCreateAny);
+        document.getElementById('btnNewUser').classList.toggle('hidden', !res.canManageStaff);
+
+        // Cảnh báo tài liệu quá hạn rà soát
+        const banner = document.getElementById('reviewAlertBanner');
+        if (res.reviewDueCount > 0) {
+          banner.classList.remove('hidden');
+          banner.textContent = '⏰ Bạn có ' + res.reviewDueCount +
+            ' tài liệu đã đến hạn rà soát định kỳ. Hãy bấm "Xác nhận còn hiệu lực" hoặc "Cập nhật bản mới".';
+        } else {
+          banner.classList.add('hidden');
+        }
+
+        renderCategories();
+        renderOnboarding();
+        renderDocList(state.documents);
+
+        // Hỗ trợ mở thẳng deep-link (VD: ?doc=DOC-FIN-001&v=v1.0 để test cảnh báo bản cũ)
+        if (window.__INITIAL_DOC_ID__) {
+          const docId = window.__INITIAL_DOC_ID__;
+          const ver = window.__INITIAL_VERSION__;
+          window.__INITIAL_DOC_ID__ = '';
+          openDetailModal(docId, ver);
+        }
+      })
+      .withFailureHandler(function (err) {
+        document.getElementById('loadingState').textContent = 'Lỗi kết nối máy chủ: ' + err.message;
+      })
+      .getDashboardData(state.demoEmail);
+  }
+
+  function onSwitchPersona() {
+    state.demoEmail = document.getElementById('personaSelect').value;
+    state.selectedCategory = 'ALL';
+    document.getElementById('searchInput').value = '';
+    loadDashboard();
+  }
+
+  function renderCategories() {
+    const row = document.getElementById('categoryPills');
+    const all = ['ALL'].concat(state.categories);
+    row.innerHTML = all.map(c => {
+      const label = c === 'ALL' ? 'Tất cả' : c;
+      const active = state.selectedCategory === c ? ' active' : '';
+      return '<button class="pill' + active + '" onclick="selectCategory(\'' + escapeHtml(c) + '\')">' + escapeHtml(label) + '</button>';
+    }).join('');
+  }
+
+  function selectCategory(cat) {
+    state.selectedCategory = cat;
+    renderCategories();
+    applyInstantFilter();
+  }
+
+  function onSearchInput() {
+    applyInstantFilter();
+  }
+
+  function clearSearch() {
+    document.getElementById('searchInput').value = '';
+    state.selectedCategory = 'ALL';
+    renderCategories();
+    applyInstantFilter();
+  }
+
+  // TỐI ƯU 0ms: Lọc tức thì trên RAM trình duyệt (dữ liệu state.documents đã được lọc Zero-Leakage 100% ở Server!)
+  function applyInstantFilter() {
+    const rawQuery = document.getElementById('searchInput').value.trim();
+    const normQuery = normalizeViClient(rawQuery);
+    const cat = state.selectedCategory;
+
+    document.getElementById('onboardingSection').classList.toggle('hidden', rawQuery !== '' || state.onboardingDocs.length === 0);
+    document.getElementById('listHeading').textContent = rawQuery
+      ? 'Kết quả tìm kiếm cho "' + rawQuery + '"'
+      : (cat === 'ALL' ? 'Tất cả tài liệu đang hiệu lực' : 'Danh mục: ' + cat);
+
+    const tokens = normQuery ? normQuery.split(' ').filter(Boolean) : [];
+    const filtered = state.documents.filter(d => {
+      if (cat && cat !== 'ALL' && d.category !== cat) return false;
+      if (!tokens.length) return true;
+      const haystack = normalizeViClient(d.title + ' ' + d.summary + ' ' + d.keywords + ' ' + d.doc_id + ' ' + d.group_name);
+      return tokens.every(tok => haystack.indexOf(tok) !== -1);
+    });
+
+    renderDocList(filtered);
+
+    // Ghi log tìm kiếm chạy ngầm (debounce 1.2s) để không làm chậm trải nghiệm gõ phím
+    clearTimeout(state.logSearchTimer);
+    if (normQuery.length >= 2) {
+      state.logSearchTimer = setTimeout(function () {
+        google.script.run.logClientSearch(rawQuery, filtered.length, state.demoEmail);
+      }, 1200);
+    }
+  }
+
+  function renderOnboarding() {
+    const sec = document.getElementById('onboardingSection');
+    const list = document.getElementById('onboardingList');
+    if (!state.onboardingDocs.length) {
+      sec.classList.add('hidden');
+      return;
+    }
+    sec.classList.remove('hidden');
+    list.innerHTML = state.onboardingDocs.map((d, idx) =>
+      '<div class="onboarding-card" onclick="openDetailModal(\'' + escapeHtml(d.doc_id) + '\', \'\')">' +
+        '<div class="ob-step">Bước ' + (idx + 1) + ' • ' + escapeHtml(d.group_name) + '</div>' +
+        '<div class="ob-title">' + escapeHtml(d.title) + '</div>' +
+        '<div class="ob-meta">Bản mới nhất: ' + escapeHtml(d.current_version) + '</div>' +
+      '</div>'
+    ).join('');
+  }
+
+  function renderDocList(docs) {
+    const list = document.getElementById('docList');
+    const empty = document.getElementById('emptyState');
+    document.getElementById('docCount').textContent = docs.length;
+
+    if (!docs.length) {
+      list.innerHTML = '';
+      empty.classList.remove('hidden');
+      return;
+    }
+    empty.classList.add('hidden');
+
+    list.innerHTML = docs.map(d => {
+      const lockBadge = d.visibility_scope === 'GROUP_ONLY'
+        ? '<span class="badge badge-lock">🔒 Nội bộ: ' + escapeHtml(d.group_name) + '</span>'
+        : '<span class="badge badge-cat">🌐 Toàn tổ chức</span>';
+
+      const dueBadge = d.is_review_due
+        ? '<span class="badge badge-due">⏰ Cần rà soát</span>'
+        : '';
+
+      const editBtn = d.can_edit
+        ? '<button class="btn btn-outline" onclick="openEditorModal(\'' + escapeHtml(d.doc_id) + '\')">✏️ Cập nhật bản mới</button>'
+        : '';
+
+      const archiveBtn = d.can_edit
+        ? '<button class="btn btn-secondary" style="color:#991b1b;background:#fee2e2;" onclick="confirmArchiveDoc(\'' +
+            escapeHtml(d.doc_id) + '\', \'' + escapeHtml(d.title) + '\')">🗄️ Ngừng áp dụng</button>'
+        : '';
+
+      const confirmBtn = (d.is_review_due && d.can_edit)
+        ? '<button class="btn btn-warn" onclick="confirmFreshness(\'' + escapeHtml(d.doc_id) + '\')">✓ Xác nhận còn hiệu lực</button>'
+        : '';
+
+      const pinBtn = d.can_pin
+        ? '<button class="btn btn-secondary" onclick="togglePin(\'' + escapeHtml(d.doc_id) + '\',' + (!d.is_onboarding) + ')">' +
+            (d.is_onboarding ? 'Bỏ ghim Đọc trước' : '⭐ Ghim Đọc trước') + '</button>'
+        : '';
+
+      // Nút demo giúp giám khảo test nhanh trường hợp mở link bản cũ (Chị Hà)
+      const oldLinkTestBtn = (d.doc_id === 'DOC-FIN-001' || d.doc_id === 'DOC-HR-001')
+        ? '<button class="btn btn-secondary" onclick="openDetailModal(\'' + escapeHtml(d.doc_id) + '\', \'v1.0\')">🧪 Thử mở link bản cũ</button>'
+        : '';
+
+      return '<article class="doc-card">' +
+        '<div class="doc-top">' +
+          '<h3 class="doc-title" onclick="openDetailModal(\'' + escapeHtml(d.doc_id) + '\', \'\')">' + escapeHtml(d.title) + '</h3>' +
+        '</div>' +
+        '<p class="doc-summary">' + escapeHtml(d.summary) + '</p>' +
+        '<div class="badges">' +
+          '<span class="badge badge-valid">✓ Đang hiệu lực • ' + escapeHtml(d.current_version) + '</span>' +
+          lockBadge +
+          '<span class="badge badge-cat">' + escapeHtml(d.category) + '</span>' +
+          '<span class="badge badge-cat" id="openCount_' + escapeHtml(d.doc_id) + '">👁️ ' + Number(d.open_count || 0) + ' lượt mở</span>' +
+          dueBadge +
+        '</div>' +
+        '<div class="doc-actions">' +
+          '<a class="btn btn-primary" href="' + escapeHtml(d.file_url) + '" target="_blank" rel="noopener noreferrer" onclick="onOpenDocumentLink(\'' + escapeHtml(d.doc_id) + '\')">📄 Mở / Tải tài liệu</a>' +
+          '<button class="btn btn-outline" onclick="openDetailModal(\'' + escapeHtml(d.doc_id) + '\', \'\')">Chi tiết & Lịch sử</button>' +
+          editBtn + archiveBtn + confirmBtn + pinBtn + oldLinkTestBtn +
+        '</div>' +
+      '</article>';
+    }).join('');
+  }
+
+  function openDetailModal(docId, requestedVersion) {
+    document.getElementById('detailModal').classList.remove('hidden');
+    document.getElementById('detailTitle').textContent = 'Đang tải...';
+    document.getElementById('detailBody').innerHTML = '<div class="loading-box">Đang kiểm tra quyền truy cập tại máy chủ...</div>';
+
+    google.script.run
+      .withSuccessHandler(function (res) {
+        if (!res || !res.ok) {
+          document.getElementById('detailTitle').textContent = 'Không tìm thấy tài liệu';
+          document.getElementById('detailBody').innerHTML =
+            '<div class="alert-banner alert-danger">' + escapeHtml(res ? res.message : 'Không tìm thấy.') + '</div>';
+          return;
+        }
+        const d = res.document;
+        document.getElementById('detailTitle').textContent = d.title;
+
+        let html = '';
+        if (res.isOutdatedRequest) {
+          html += '<div class="alert-banner alert-danger">' +
+            '<strong>⚠️ CẢNH BÁO BẢN CŨ:</strong> Bạn vừa mở đường dẫn của phiên bản cũ (<strong>' +
+            escapeHtml(res.requestedVersion) + '</strong>). Hệ thống đã tự động chuyển sang bản mới nhất <strong>' +
+            escapeHtml(d.current_version) + '</strong> bên dưới!' +
+          '</div>';
+        }
+
+        html += '<div class="badges">' +
+          '<span class="badge badge-valid">✓ Bản mới nhất: ' + escapeHtml(d.current_version) + '</span>' +
+          '<span class="badge badge-cat">Phụ trách: ' + escapeHtml(d.owner_email) + '</span>' +
+          '<span class="badge badge-cat">Cập nhật: ' + escapeHtml(d.last_updated_at) + '</span>' +
+        '</div>' +
+        '<p>' + escapeHtml(d.summary) + '</p>' +
+        '<p><a class="btn btn-primary" href="' + escapeHtml(d.file_url) + '" target="_blank" rel="noopener noreferrer" onclick="onOpenDocumentLink(\'' + escapeHtml(d.doc_id) + '\')">📄 Mở bản mới nhất (' + escapeHtml(d.current_version) + ')</a></p>' +
+        '<h4>Lịch sử phiên bản</h4>';
+
+        (res.versions || []).forEach(v => {
+          html += '<div class="version-item' + (v.is_latest ? ' latest' : '') + '">' +
+            '<strong>' + escapeHtml(v.version_number) + (v.is_latest ? ' (Đang hiệu lực)' : ' (Đã lưu trữ)') + '</strong> — ' +
+            escapeHtml(v.updated_at) + ' bởi ' + escapeHtml(v.updated_by) +
+            '<div>' + escapeHtml(v.change_note) + '</div>' +
+          '</div>';
+        });
+
+        document.getElementById('detailBody').innerHTML = html;
+      })
+      .getDocumentDetail(docId, requestedVersion, state.demoEmail);
+  }
+
+  function openEditorModal(docId) {
+    const form = document.getElementById('editorForm');
+    form.reset();
+    document.getElementById('editorError').classList.add('hidden');
+
+    const grpSel = document.getElementById('editGroup');
+    grpSel.innerHTML = state.editableGroups.map(g =>
+      '<option value="' + escapeHtml(g.scope + '|' + g.group_id) + '">' + escapeHtml(g.group_name) + '</option>'
+    ).join('');
+
+    if (docId) {
+      const existing = state.documents.find(d => d.doc_id === docId);
+      if (!existing) return;
+      document.getElementById('editorModalTitle').textContent = 'Cập nhật phiên bản mới (' + existing.current_version + ')';
+      document.getElementById('editDocId').value = existing.doc_id;
+      document.getElementById('editTitle').value = existing.title;
+      document.getElementById('editFileUrl').value = existing.file_url;
+      document.getElementById('editCategory').value = existing.category;
+      document.getElementById('editSummary').value = existing.summary;
+      document.getElementById('editKeywords').value = existing.keywords;
+      document.getElementById('editOnboarding').checked = existing.is_onboarding;
+      grpSel.value = existing.visibility_scope + '|' + existing.allowed_group_id;
+      grpSel.disabled = true; // Không đổi phạm vi bảo mật khi nâng phiên bản
+    } else {
+      document.getElementById('editorModalTitle').textContent = 'Thêm tài liệu mới';
+      document.getElementById('editDocId').value = '';
+      grpSel.disabled = false;
+    }
+
+    document.getElementById('editorModal').classList.remove('hidden');
+  }
+
+  function submitDocumentForm(e) {
+    e.preventDefault();
+    const btn = document.getElementById('btnSubmitDoc');
+    const errBox = document.getElementById('editorError');
+    errBox.classList.add('hidden');
+    btn.disabled = true;
+    btn.textContent = 'Đang lưu...';
+
+    const scopeParts = document.getElementById('editGroup').value.split('|');
+    const payload = {
+      doc_id: document.getElementById('editDocId').value,
+      title: document.getElementById('editTitle').value,
+      file_url: document.getElementById('editFileUrl').value,
+      category: document.getElementById('editCategory').value,
+      visibility_scope: scopeParts[0] || 'PUBLIC',
+      allowed_group_id: scopeParts[1] || 'GRP_ALL',
+      summary: document.getElementById('editSummary').value,
+      keywords: document.getElementById('editKeywords').value,
+      change_note: document.getElementById('editChangeNote').value,
+      is_onboarding: document.getElementById('editOnboarding').checked,
+      notify_staff: document.getElementById('editNotifyStaff').checked,
+      contains_pii: document.getElementById('editContainsPii').checked,
+    };
+
+    google.script.run
+      .withSuccessHandler(function (res) {
+        btn.disabled = false;
+        btn.textContent = 'Xuất bản bản mới';
+        if (!res || !res.ok) {
+          errBox.textContent = res ? res.message : 'Có lỗi xảy ra.';
+          errBox.classList.remove('hidden');
+          return;
+        }
+        closeModal('editorModal');
+        showToast(res.message);
+        loadDashboard();
+      })
+      .withFailureHandler(function (err) {
+        btn.disabled = false;
+        btn.textContent = 'Xuất bản bản mới';
+        errBox.textContent = err.message;
+        errBox.classList.remove('hidden');
+      })
+      .saveOrUpdateDocument(payload, state.demoEmail);
+  }
+
+  function togglePin(docId, nextPinned) {
+    google.script.run
+      .withSuccessHandler(function (res) {
+        if (res && res.ok) {
+          showToast(nextPinned ? 'Đã ghim vào mục Đọc trước!' : 'Đã bỏ ghim!');
+          loadDashboard();
+        }
+      })
+      .toggleOnboardingPin(docId, nextPinned, state.demoEmail);
+  }
+
+  function confirmFreshness(docId) {
+    google.script.run
+      .withSuccessHandler(function (res) {
+        if (res && res.ok) {
+          showToast('Đã xác nhận còn hiệu lực đến ' + res.next_review_date);
+          loadDashboard();
+        }
+      })
+      .confirmDocFreshness(docId, state.demoEmail);
+  }
+
+  function confirmArchiveDoc(docId, title) {
+    const ok = confirm('Ngừng áp dụng tài liệu "' + title + '"?\n\nTài liệu sẽ ẩn ngay khỏi toàn bộ nhân viên và bảng tính cá nhân, nhưng vẫn giữ lịch sử kiểm toán.');
+    if (!ok) return;
+    google.script.run
+      .withSuccessHandler(function (res) {
+        if (res && res.ok) {
+          showToast(res.message);
+          loadDashboard();
+        } else {
+          showToast(res ? res.message : 'Không thể ngừng áp dụng tài liệu.');
+        }
+      })
+      .archiveDocument(docId, state.demoEmail);
+  }
+
+  function onOpenDocumentLink(docId) {
+    // Cập nhật bộ đếm ngay trên giao diện (optimistic UI) và ghi nhận ngầm về server
+    const item = state.documents.find(d => d.doc_id === docId);
+    if (item) {
+      item.open_count = Number(item.open_count || 0) + 1;
+      const badge = document.getElementById('openCount_' + docId);
+      if (badge) badge.textContent = '👁️ ' + item.open_count + ' lượt mở';
+    }
+    google.script.run.trackDocumentOpen(docId, state.demoEmail);
+  }
+
+  function openNewUserModal() {
+    document.getElementById('newUserForm').reset();
+    document.getElementById('nuNeedSheet').checked = true;
+    document.getElementById('nuSendEmail').checked = true;
+    document.getElementById('nuErrorBox').classList.add('hidden');
+    document.getElementById('nuDupNameBox').classList.add('hidden');
+    document.getElementById('nuSuccessBox').classList.add('hidden');
+
+    // Chỉ ADMIN mới được chọn cấp vai trò ADMIN
+    const roleSel = document.getElementById('nuRole');
+    const adminOpt = roleSel.querySelector('option[value="ADMIN"]');
+    if (adminOpt) {
+      adminOpt.disabled = !(state.user && state.user.role === 'ADMIN');
+    }
+
+    const box = document.getElementById('nuGroupsContainer');
+    box.innerHTML = (state.allGroups || []).map(g =>
+      '<label class="checkbox-row">' +
+        '<input type="checkbox" name="nuGroup" value="' + escapeHtml(g.group_id) + '" />' +
+        '<span>' + escapeHtml(g.group_name) + '</span>' +
+      '</label>'
+    ).join('');
+
+    document.getElementById('newUserModal').classList.remove('hidden');
+  }
+
+  function submitNewUserForm(e, confirmSameName) {
+    if (e) e.preventDefault();
+    const btn = document.getElementById('btnSubmitNewUser');
+    const errBox = document.getElementById('nuErrorBox');
+    const dupBox = document.getElementById('nuDupNameBox');
+    const okBox = document.getElementById('nuSuccessBox');
+
+    errBox.classList.add('hidden');
+    dupBox.classList.add('hidden');
+    okBox.classList.add('hidden');
+    btn.disabled = true;
+    btn.textContent = 'Đang kiểm tra trùng & tạo bảng tính...';
+
+    const checkedGroups = Array.from(document.querySelectorAll('input[name="nuGroup"]:checked')).map(el => el.value);
+    const payload = {
+      full_name: document.getElementById('nuFullName').value,
+      email: document.getElementById('nuEmail').value,
+      title: document.getElementById('nuTitle').value,
+      role: document.getElementById('nuRole').value,
+      group_ids: checkedGroups,
+      need_sheet_view: document.getElementById('nuNeedSheet').checked,
+      send_welcome_email: document.getElementById('nuSendEmail').checked,
+      confirm_same_name: Boolean(confirmSameName),
+    };
+
+    google.script.run
+      .withSuccessHandler(function (res) {
+        btn.disabled = false;
+        btn.textContent = 'Tạo tài khoản & Bảng tính';
+        if (!res) {
+          errBox.textContent = 'Không nhận được phản hồi từ máy chủ.';
+          errBox.classList.remove('hidden');
+          return;
+        }
+        if (!res.ok) {
+          if (res.error === 'DUPLICATE_NAME_WARNING') {
+            document.getElementById('nuDupNameMsg').textContent = '⚠️ ' + res.message;
+            dupBox.classList.remove('hidden');
+          } else {
+            errBox.textContent = '⛔ ' + res.message;
+            errBox.classList.remove('hidden');
+          }
+          return;
+        }
+
+        let html = '<strong>✓ ' + escapeHtml(res.message) + '</strong>';
+        if (res.personal_sheet_url) {
+          html += '<div style="margin-top:8px;"><a class="btn btn-primary" href="' +
+            escapeHtml(res.personal_sheet_url) +
+            '" target="_blank" rel="noopener noreferrer">📊 Mở Bảng tính cá nhân vừa tạo</a></div>';
+        }
+        okBox.innerHTML = html;
+        okBox.classList.remove('hidden');
+        showToast('Đã tạo tài khoản ' + res.user_id + ' thành công!');
+        loadDashboard();
+      })
+      .withFailureHandler(function (err) {
+        btn.disabled = false;
+        btn.textContent = 'Tạo tài khoản & Bảng tính';
+        errBox.textContent = 'Lỗi hệ thống: ' + err.message;
+        errBox.classList.remove('hidden');
+      })
+      .createNewEmployee(payload, state.demoEmail);
+  }
+
+  function closeModal(id) {
+    document.getElementById(id).classList.add('hidden');
+  }
+
+  function closeModalOnBackdrop(e, id) {
+    if (e.target.id === id) closeModal(id);
+  }
+
+  window.onload = loadDashboard;
+</script>
