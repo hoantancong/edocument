@@ -53,6 +53,7 @@
         }
 
         state.user = res.user;
+        state.demoEmail = res.user.email;
         state.documents = res.documents || [];
         state.onboardingDocs = res.onboardingDocs || [];
         state.categories = res.categories || [];
