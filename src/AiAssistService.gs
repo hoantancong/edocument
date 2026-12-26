@@ -1,0 +1,186 @@
+/**
+ * AiAssistService.gs — Trợ lý AI hỗ trợ Chị Lan / Chị Hà khi đăng hoặc cập nhật tài liệu
+ *
+ * TÍNH NĂNG:
+ * - Đọc nội dung trực tiếp từ Google Docs mới (và Google Docs bản cũ nếu đang cập nhật phiên bản).
+ * - Gọi Gemini API (đọc GEMINI_API_KEY từ ScriptProperties) để tự động sinh:
+ *     1. summary     : Tóm tắt 2-3 dòng dễ hiểu trên điện thoại.
+ *     2. keywords    : Từ khóa tìm kiếm tiếng Việt không dấu + từ đồng nghĩa đời thường.
+ *     3. change_note : So sánh các điểm thay đổi chính so với bản cũ.
+ *
+ * BẢO MẬT CHILD-SAFE & ZERO-LEAKAGE:
+ * - TUYỆT ĐỐI CHẶN gửi lên AI nếu contains_pii === true HOẶC visibility_scope === 'GROUP_ONLY'!
+ * - Nếu chưa cấu hình GEMINI_API_KEY, tự động chuyển sang trích xuất cục bộ (Smart Fallback) để không lỗi demo.
+ */
+
+function generateDocMetadataWithAI(payload, demoEmail) {
+  const user = resolveCurrentUser(demoEmail);
+  if (!user || ['ADMIN', 'EDITOR', 'LEAD'].indexOf(user.role) === -1) {
+    return { ok: false, message: 'Bạn không có quyền sử dụng tính năng AI hỗ trợ xuất bản.' };
+  }
+
+  const scope = String(payload.visibility_scope || 'PUBLIC').trim().toUpperCase();
+  const containsPii = toBool(payload.contains_pii);
+
+  // HÀNG RÀO BẢO MẬT AI: Không bao giờ gửi tài liệu mật phòng ban hoặc chứa PII/trẻ em lên AI ngoài!
+  if (containsPii) {
+    return {
+      ok: false,
+      message: '⛔ Đã chặn AI: Tài liệu có đánh dấu chứa dữ liệu nhạy cảm / PII. Tuyệt đối không gửi lên AI!',
+    };
+  }
+  if (scope === 'GROUP_ONLY') {
+    return {
+      ok: false,
+      message: '⛔ Đã chặn AI: Tài liệu nội bộ phòng ban (GROUP_ONLY) được khóa Zero-Leakage, không gửi nội dung ra ngoài AI!',
+    };
+  }
+
+  const title = String(payload.title || '').trim();
+  const newUrl = String(payload.file_url || '').trim();
+  const docId = String(payload.doc_id || '').trim();
+
+  if (!newUrl) {
+    return { ok: false, message: 'Vui lòng dán Đường dẫn Google Docs vào ô "Đường dẫn file chuẩn" trước khi bấm AI!' };
+  }
+
+  // 1. Đọc nội dung văn bản của Google Docs mới
+  const newText = readGoogleDocTextSafe_(newUrl, 12000);
+
+  // 2. Nếu đang cập nhật phiên bản mới (docId tồn tại), đọc thêm nội dung bản cũ để so sánh
+  let oldText = '';
+  let oldVersion = '';
+  if (docId) {
+    const allDocs = getAllDocumentsCached();
+    const existing = allDocs.find(d => String(d.doc_id) === docId);
+    if (existing) {
+      oldVersion = String(existing.current_version || 'v1.0');
+      const oldUrl = String(existing.file_url || '').trim();
+      if (oldUrl && oldUrl !== newUrl) {
+        oldText = readGoogleDocTextSafe_(oldUrl, 8000);
+      } else if (existing.summary) {
+        oldText = 'Tóm tắt bản cũ (' + oldVersion + '): ' + existing.summary;
+      }
+    }
+  }
+
+  const props = PropertiesService.getScriptProperties();
+  const apiKey = String(props.getProperty('GEMINI_API_KEY') || '').trim();
+  const model = String(props.getProperty('GEMINI_MODEL') || 'gemini-2.5-flash').trim();
+
+  // 3. Nếu chưa cấu hình GEMINI_API_KEY -> dùng Smart Local Fallback (không gây lỗi khi Demo)
+  if (!apiKey) {
+    return buildLocalFallbackAiResult_(title, newText, oldText, oldVersion, docId !== '');
+  }
+
+  // 4. Gọi Gemini API với định dạng JSON có cấu trúc
+  const prompt = [
+    'Bạn là trợ lý chuyển đổi số cho một tổ chức phi lợi nhuận tại Việt Nam.',
+    'Hãy phân tích tài liệu sau và trả về DUY NHẤT 1 JSON object có đúng 3 trường: "summary", "keywords", "change_note".',
+    '- "summary": Tóm tắt 2-3 câu ngắn gọn, tiếng Việt dễ hiểu cho nhân viên không rành công nghệ đọc trên điện thoại.',
+    '- "keywords": Chuỗi 6-10 từ khóa tiếng Việt KHÔNG DẤU, cách nhau bởi dấu phẩy, gồm cả từ đời thường nhân viên hay gõ khi tìm.',
+    docId
+      ? '- "change_note": So sánh bản MỚI với bản CŨ (' + oldVersion + ') và nêu ngắn gọn 1-2 dòng các điểm thay đổi quan trọng nhất.'
+      : '- "change_note": Viết 1 dòng ngắn ghi chú phát hành lần đầu cho tài liệu này.',
+    '',
+    'TÊN TÀI LIỆU: ' + (title || '(Chưa nhập)'),
+    oldText ? ('\n--- NỘI DUNG BẢN CŨ (' + oldVersion + ') ---\n' + oldText) : '',
+    '\n--- NỘI DUNG BẢN MỚI ---\n' + (newText || '(Không đọc được nội dung trực tiếp từ link, hãy suy luận từ tên tài liệu)'),
+  ].join('\n');
+
+  try {
+    const endpoint = 'https://generativelanguage.googleapis.com/v1beta/models/' +
+      encodeURIComponent(model) + ':generateContent?key=' + encodeURIComponent(apiKey);
+
+    const resp = UrlFetchApp.fetch(endpoint, {
+      method: 'post',
+      contentType: 'application/json',
+      payload: JSON.stringify({
+        contents: [{ parts: [{ text: prompt }] }],
+        generationConfig: {
+          temperature: 0.2,
+          responseMimeType: 'application/json',
+        },
+      }),
+      muteHttpExceptions: true,
+    });
+
+    const code = resp.getResponseCode();
+    const raw = resp.getContentText();
+    if (code < 200 || code >= 300) {
+      return { ok: false, message: 'Gemini API lỗi (HTTP ' + code + '): ' + raw.slice(0, 160) };
+    }
+
+    const parsedResp = JSON.parse(raw);
+    const jsonText = parsedResp.candidates &&
+                     parsedResp.candidates[0] &&
+                     parsedResp.candidates[0].content &&
+                     parsedResp.candidates[0].content.parts &&
+                     parsedResp.candidates[0].content.parts[0] &&
+                     parsedResp.candidates[0].content.parts[0].text;
+
+    const aiData = JSON.parse(jsonText || '{}');
+    logActivity(user.email, 'AI_ASSIST_DOC', (docId || 'NEW') + ' | model=' + model, 1);
+
+    return {
+      ok: true,
+      mode: 'GEMINI_AI',
+      summary: String(aiData.summary || '').trim(),
+      keywords: String(aiData.keywords || '').trim(),
+      change_note: String(aiData.change_note || '').trim(),
+      message: '✨ Gemini AI đã tự động tóm tắt, sinh từ khóa' + (docId ? ' & so sánh với bản ' + oldVersion : '') + '!',
+    };
+  } catch (e) {
+    return { ok: false, message: 'Không thể gọi Gemini AI: ' + e.toString().slice(0, 180) };
+  }
+}
+
+function readGoogleDocTextSafe_(url, maxChars) {
+  const fileId = extractDriveFileId(url);
+  if (!fileId) return '';
+  try {
+    const doc = DocumentApp.openById(fileId);
+    const text = doc.getBody().getText() || '';
+    return text.replace(/\s+/g, ' ').trim().slice(0, maxChars || 10000);
+  } catch (e) {
+    return '';
+  }
+}
+
+function buildLocalFallbackAiResult_(title, newText, oldText, oldVersion, isUpdate) {
+  const cleanText = String(newText || '').trim();
+  const summary = cleanText
+    ? cleanText.slice(0, 220) + (cleanText.length > 220 ? '...' : '')
+    : ('Hướng dẫn chi tiết về ' + (title || 'quy trình nội bộ') + ' áp dụng cho toàn tổ chức.');
+
+  // Sinh từ khóa không dấu từ tiêu đề
+  const normTitle = normalizeVietnamese(title);
+  const words = normTitle.split(' ').filter(w => w.length >= 3);
+  const kwList = [];
+  if (normTitle) kwList.push(normTitle);
+  for (let i = 0; i < words.length - 1; i++) {
+    const bigram = words[i] + ' ' + words[i + 1];
+    if (kwList.indexOf(bigram) === -1) kwList.push(bigram);
+  }
+  const keywords = kwList.slice(0, 7).join(', ');
+
+  let changeNote = 'Phát hành lần đầu: ' + (title || 'tài liệu mới');
+  if (isUpdate) {
+    if (oldText && cleanText && oldText !== cleanText) {
+      const diffLen = cleanText.length - oldText.length;
+      changeNote = 'Cập nhật so với bản ' + oldVersion + ' (thay đổi nội dung ' +
+        (diffLen >= 0 ? '+' + diffLen : diffLen) + ' ký tự). [Thêm GEMINI_API_KEY vào Script Properties để AI so sánh chi tiết]';
+    } else {
+      changeNote = 'Cập nhật phiên bản mới thay thế bản ' + oldVersion + '.';
+    }
+  }
+
+  return {
+    ok: true,
+    mode: 'LOCAL_FALLBACK',
+    summary: summary,
+    keywords: keywords,
+    change_note: changeNote,
+    message: '✨ Đã tự động trích xuất (chế độ cơ bản). Thêm GEMINI_API_KEY vào Script Properties để bật Gemini AI đầy đủ!',
+  };
+}
