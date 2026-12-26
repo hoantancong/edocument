@@ -333,6 +333,69 @@ function revokeViewerSafe_(sheetId, email) {
   } catch (e) {}
 }
 
+/**
+ * TỰ ĐỘNG ĐỒNG BỘ QUYỀN MỞ FILE GOOGLE DRIVE (Lớp bảo vệ thứ 2) CHO 1 NHÂN VIÊN (Gmail thật)
+ * - Nếu ACTIVE: Cấp quyền VIEWER cho thư mục GRP_ALL + các thư mục phòng ban trong allowedGroupIds;
+ *               đồng thời GỠ quyền khỏi các thư mục phòng ban không còn thuộc về user (khi chuyển phòng!).
+ * - Nếu INACTIVE (Offboard): Gỡ quyền VIEWER khỏi TẤT CẢ các thư mục trong tab Groups!
+ */
+function syncDriveFolderAccessForUser_(email, allowedGroupIds, isActive) {
+  const cleanEmail = String(email || '').trim().toLowerCase();
+  if (!cleanEmail || cleanEmail.endsWith('@demo.org')) return { skipped: true };
+
+  // Không tự removeViewer chính tài khoản Owner đang chạy script
+  let ownerEmail = '';
+  try { ownerEmail = String(Session.getEffectiveUser().getEmail() || '').trim().toLowerCase(); } catch (e) {}
+  if (ownerEmail && cleanEmail === ownerEmail) return { skipped: 'owner' };
+
+  const groups = sheetToObjects(TABS.GROUPS);
+  const allowedSet = isActive ? (allowedGroupIds || []).map(g => String(g).trim()) : [];
+  let granted = 0;
+  let revoked = 0;
+
+  groups.forEach(g => {
+    const gid = String(g.group_id || '').trim();
+    const folderId = String(g.drive_folder_id || '').trim();
+    if (!folderId) return;
+
+    try {
+      const folder = DriveApp.getFolderById(folderId);
+      const shouldHave = isActive && (gid === 'GRP_ALL' || allowedSet.indexOf(gid) !== -1);
+      if (shouldHave) {
+        folder.addViewer(cleanEmail);
+        granted++;
+      } else {
+        folder.removeViewer(cleanEmail);
+        revoked++;
+      }
+    } catch (e) {
+      Logger.log('Drive folder perm warn (' + gid + ' / ' + cleanEmail + '): ' + e.toString());
+    }
+  });
+
+  logActivity('drive_perm_sync', isActive ? 'DRIVE_GRANT_SYNC' : 'DRIVE_REVOKE_ALL', cleanEmail + ' (+' + granted + '/-' + revoked + ')', granted);
+  return { ok: true, granted: granted, revoked: revoked };
+}
+
+/**
+ * CHẠY 1 CLICK TRONG APPS SCRIPT EDITOR: Đồng bộ lại quyền mở thư mục Google Drive
+ * cho TOÀN BỘ nhân sự dùng Gmail thật đang có trong tab Users!
+ */
+function syncAllDriveFolderPermissions() {
+  const users = sheetToObjects(TABS.USERS);
+  let count = 0;
+  users.forEach(u => {
+    const email = String(u.email || '').trim().toLowerCase();
+    if (!email || email.endsWith('@demo.org')) return;
+    const isActive = String(u.status || '').trim().toUpperCase() === 'ACTIVE';
+    const gids = String(u.group_ids || '').split(',').map(x => x.trim()).filter(Boolean);
+    syncDriveFolderAccessForUser_(email, gids, isActive);
+    count++;
+  });
+  Logger.log('Đã đồng bộ quyền thư mục Google Drive cho ' + count + ' tài khoản Gmail thật!');
+  return { ok: true, syncedUsers: count };
+}
+
 function renderFriendlyTab_(ss, tabName, bannerTitle, tipText, docs, groupMap) {
   let sheet = ss.getSheetByName(tabName);
   if (!sheet) {

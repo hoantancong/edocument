@@ -169,6 +169,9 @@ function doPost(e) {
         }
       }
 
+      // Tự động cấp/cập nhật quyền mở file trên thư mục Google Drive đúng phòng ban (Lớp bảo vệ thứ 2)
+      try { syncDriveFolderAccessForUser_(email, deptIds, status === 'ACTIVE'); } catch (dfErr) {}
+
       invalidateDocsCache();
       logActivity('bluecore_sync', 'CORE_USER_UPSERT', email + ' | ' + role + ' | ' + groupIdsStr, 1);
       return jsonOut({ status: 'ok', action: 'CORE_USER_UPSERT', email: email, personal_sheet_url: personalSheetUrl });
@@ -192,6 +195,9 @@ function doPost(e) {
           revokedSheet = true;
         }
       }
+
+      // Tự động gỡ quyền mở file trên TẤT CẢ thư mục Google Drive ngay khi Offboard
+      try { syncDriveFolderAccessForUser_(email, [], false); } catch (dfErr) {}
 
       // Kiểm tra tài liệu "mồ côi Owner" để cảnh báo bàn giao
       const orphanedDocs = sheetToObjects(TABS.DOCUMENTS)
@@ -281,6 +287,16 @@ function doPost(e) {
           usrSheet.getRange(newEndRow + 1, 1, lastRow - newEndRow, usrSheet.getLastColumn()).clearContent();
         }
         SpreadsheetApp.flush();
+
+        // Đồng bộ quyền mở thư mục Google Drive cho các tài khoản Gmail thật (không phải @demo.org)
+        incomingUsers.forEach(u => {
+          const em = String(u.email || '').trim().toLowerCase();
+          if (em && !em.endsWith('@demo.org')) {
+            const isAct = String(u.status || 'ACTIVE').trim().toUpperCase() === 'ACTIVE';
+            const gids = Array.isArray(u.dept_ids) ? u.dept_ids : ['GRP_ALL'];
+            try { syncDriveFolderAccessForUser_(em, gids, isAct); } catch (e) {}
+          }
+        });
       }
 
       invalidateDocsCache();
