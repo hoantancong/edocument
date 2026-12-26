@@ -212,6 +212,77 @@ function doPost(e) {
       });
     }
 
+    if (action === 'CORE_FULL_SYNC') {
+      // Đồng bộ toàn bộ Phòng ban & Nhân sự từ BlueCore sang BlueDocument trong 1 request (thay thế danh sách demo cũ!)
+      const d = body.data || body;
+      const incomingDepts = Array.isArray(d.departments) ? d.departments : [];
+      const incomingUsers = Array.isArray(d.users) ? d.users : [];
+
+      // 1. Đồng bộ tab Groups (giữ lại drive_folder_id nếu đã có)
+      const grpSheet = getSheetByNameStrict(TABS.GROUPS);
+      const oldGroups = sheetToObjects(TABS.GROUPS);
+      const oldFolderMap = {};
+      oldGroups.forEach(g => { oldFolderMap[String(g.group_id)] = String(g.drive_folder_id || ''); });
+
+      if (incomingDepts.length > 0) {
+        if (grpSheet.getLastRow() > 1) {
+          grpSheet.getRange(2, 1, grpSheet.getLastRow() - 1, grpSheet.getLastColumn()).clearContent();
+        }
+        const grpRows = incomingDepts.map(dept => [
+          String(dept.dept_id),
+          String(dept.dept_name),
+          String(dept.dept_type || 'DEPARTMENT'),
+          String(dept.head_employee_id || ''),
+          oldFolderMap[String(dept.dept_id)] || '',
+        ]);
+        grpSheet.getRange(2, 1, grpRows.length, 5).setValues(grpRows);
+      }
+
+      // 2. Đồng bộ tab Users (giữ lại personal_sheet_id & personal_sheet_url nếu email đã từng có)
+      const usrSheet = getSheetByNameStrict(TABS.USERS);
+      const oldUsers = sheetToObjects(TABS.USERS);
+      const oldPsMap = {};
+      oldUsers.forEach(u => {
+        oldPsMap[String(u.email || '').trim().toLowerCase()] = {
+          id: String(u.personal_sheet_id || ''),
+          url: String(u.personal_sheet_url || ''),
+        };
+      });
+
+      if (incomingUsers.length > 0) {
+        if (usrSheet.getLastRow() > 1) {
+          usrSheet.getRange(2, 1, usrSheet.getLastRow() - 1, usrSheet.getLastColumn()).clearContent();
+        }
+        const usrRows = incomingUsers.map(u => {
+          const em = String(u.email || '').trim().toLowerCase();
+          const prev = oldPsMap[em] || { id: '', url: '' };
+          const needSheet = Boolean(u.app_options && u.app_options.need_sheet_view);
+          return [
+            String(u.employee_id || ''),
+            em,
+            String(u.full_name || em),
+            String(u.title || 'Nhân viên'),
+            String(u.app_role || 'STAFF').toUpperCase(),
+            Array.isArray(u.dept_ids) ? u.dept_ids.join(',') : 'GRP_ALL',
+            String(u.status || 'ACTIVE').toUpperCase(),
+            needSheet,
+            prev.id,
+            prev.url,
+          ];
+        });
+        usrSheet.getRange(2, 1, usrRows.length, 10).setValues(usrRows);
+      }
+
+      invalidateDocsCache();
+      logActivity('bluecore_sync', 'CORE_FULL_SYNC', 'Groups=' + incomingDepts.length + ', Users=' + incomingUsers.length, incomingUsers.length);
+      return jsonOut({
+        status: 'ok',
+        action: 'CORE_FULL_SYNC',
+        synced_groups: incomingDepts.length,
+        synced_users: incomingUsers.length,
+      });
+    }
+
     if (action === 'GET_ANALYTICS_SUMMARY') {
       const logs = sheetToObjects(TABS.LOGS);
       const zeroResultSearches = logs
