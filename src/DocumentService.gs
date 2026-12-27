@@ -148,6 +148,15 @@ function logClientSearch(query, resultCount, demoEmail) {
   return { ok: true };
 }
 
+function logOnboardingQuizResult(score, total, demoEmail) {
+  const user = resolveCurrentUser(demoEmail);
+  if (!user) return { ok: false };
+  const s = Number(score || 0);
+  const t = Number(total || 30);
+  logActivity(user.email, 'ONBOARDING_QUIZ', 'Score ' + s + '/' + t, s);
+  return { ok: true };
+}
+
 /**
  * 3. Xem chi tiết tài liệu + Kiểm tra IDOR + Cảnh báo bản cũ (Chị Hà)
  */
