@@ -91,13 +91,15 @@ function generateDocMetadataWithAI(payload, demoEmail) {
   try {
     const callResult = callGeminiWithAutoModelFallback_(apiKey, configuredModel, prompt);
     if (!callResult.ok) {
-      // Nếu Google Gemini quá tải tạm thời (503/429) trên mọi model -> tự dùng trích xuất cục bộ để không gián đoạn Demo
+      const friendlyReason = formatFriendlyAiError_(callResult.code, callResult.model, callResult.rawMessage || callResult.message);
+      // Nếu Google Gemini quá tải tạm thời (503/429/500) -> tự dùng trích xuất cục bộ NHƯNG báo rõ nguyên nhân cho người dùng!
       if (callResult.code === 503 || callResult.code === 429 || callResult.code === 500) {
         const fb = buildLocalFallbackAiResult_(title, newText, oldText, oldVersion, docId !== '');
-        fb.message = '⚠️ Máy chủ Gemini đang quá tải tạm thời (HTTP ' + callResult.code + '). Đã tự động trích xuất tóm tắt & từ khóa cục bộ từ ' + newText.length + ' ký tự Google Docs!';
+        fb.warning = true;
+        fb.message = friendlyReason + ' (Hệ thống đã tạm trích xuất tóm tắt & từ khóa cơ bản từ ' + newText.length + ' ký tự Google Docs.)';
         return fb;
       }
-      return { ok: false, message: callResult.message };
+      return { ok: false, message: friendlyReason };
     }
 
     const usedModel = callResult.model;
@@ -129,6 +131,8 @@ function generateDocMetadataWithAI(payload, demoEmail) {
  * tự động gọi ListModels trên chính API key hiện tại để chọn model Gemini Flash mới nhất khả dụng và lưu cache.
  */
 function callGeminiWithAutoModelFallback_(apiKey, preferredModel, prompt) {
+  const tStart = new Date().getTime();
+  const MAX_RETRY_BUDGET_MS = 16000; // Tối đa 16 giây cho vòng retry để không bao giờ treo giao diện
   const cache = CacheService.getScriptCache();
   const cachedModel = cache.get('GEMINI_RESOLVED_MODEL');
   const firstModel = (preferredModel && preferredModel !== 'gemini-2.5-flash')
@@ -141,21 +145,24 @@ function callGeminiWithAutoModelFallback_(apiKey, preferredModel, prompt) {
     return attempt;
   }
 
-  // Chỉ trả lỗi ngay nếu là lỗi xác thực / sai request (400, 401, 403); còn 404/429/500/503 -> tự chuyển model khác!
+  // Chỉ trả lỗi ngay nếu là lỗi xác thực / sai request (400, 401, 403); còn 404/429/500/503 -> thử tối đa 2 model dự phòng nhanh!
   const isRetryable = (attempt.code === 404 || attempt.code === 429 || attempt.code === 500 || attempt.code === 503);
-  if (!isRetryable) {
+  if (!isRetryable || (new Date().getTime() - tStart) > MAX_RETRY_BUDGET_MS) {
     return attempt;
   }
 
-  // Gặp 404/503/429 -> Tự động lấy danh sách model đang hoạt động cho API key này và thử lần lượt
-  const candidates = discoverAvailableGeminiModels_(apiKey);
+  // Ưu tiên flash-lite làm model dự phòng nhanh (ít bị 503 nhất ở gói miễn phí)
+  const candidates = discoverAvailableGeminiModels_(apiKey, true);
   const tried = {};
   tried[firstModel] = true;
+  let retries = 0;
 
-  for (let i = 0; i < candidates.length && i < 5; i++) {
+  for (let i = 0; i < candidates.length && retries < 2; i++) {
+    if ((new Date().getTime() - tStart) > MAX_RETRY_BUDGET_MS) break;
     const candidate = candidates[i];
     if (tried[candidate]) continue;
     tried[candidate] = true;
+    retries++;
 
     const retry = invokeGeminiGenerateContent_(apiKey, candidate, prompt);
     if (retry.ok) {
@@ -169,6 +176,26 @@ function callGeminiWithAutoModelFallback_(apiKey, preferredModel, prompt) {
   }
 
   return attempt;
+}
+
+function formatFriendlyAiError_(code, modelName, rawMsg) {
+  const m = modelName ? (' [' + modelName + ']') : '';
+  if (code === 503) {
+    return '⚠️ Máy chủ Gemini AI (gói miễn phí) đang quá tải tạm thời (HTTP 503' + m + '). Hãy thử bấm lại sau vài giây, hoặc sử dụng Gemini API trả phí (Pay-as-you-go) để ổn định 24/7.';
+  }
+  if (code === 429) {
+    return '⚠️ Đã hết hạn mức lượt gọi miễn phí của Gemini API (HTTP 429' + m + '). Vui lòng chờ 1 phút rồi thử lại, hoặc nâng cấp lên Gemini API trả phí (Pay-as-you-go).';
+  }
+  if (code === 400 || code === 401 || code === 403) {
+    return '⛔ GEMINI_API_KEY không hợp lệ hoặc chưa được cấp quyền (HTTP ' + code + '). Vui lòng kiểm tra lại GEMINI_API_KEY trong Apps Script → Project Settings → Script Properties.';
+  }
+  if (code === 404) {
+    return '⛔ Model Gemini' + m + ' không khả dụng (HTTP 404). Vui lòng kiểm tra lại cài đặt GEMINI_MODEL hoặc API Key trên Google AI Studio.';
+  }
+  if (code === 500) {
+    return '⚠️ Máy chủ Google Gemini gặp lỗi nội bộ tạm thời (HTTP 500' + m + '). Vui lòng thử lại sau ít giây.';
+  }
+  return '⚠️ Không thể gọi Gemini AI (HTTP ' + code + m + '): ' + String(rawMsg || '').slice(0, 160);
 }
 
 function invokeGeminiGenerateContent_(apiKey, modelName, prompt) {
@@ -211,7 +238,7 @@ function invokeGeminiGenerateContent_(apiKey, modelName, prompt) {
   return { ok: true, code: code, model: cleanModel, text: jsonText || '{}' };
 }
 
-function discoverAvailableGeminiModels_(apiKey) {
+function discoverAvailableGeminiModels_(apiKey, preferLite) {
   try {
     const url = 'https://generativelanguage.googleapis.com/v1beta/models?pageSize=100&key=' + encodeURIComponent(apiKey);
     const resp = UrlFetchApp.fetch(url, { method: 'get', muteHttpExceptions: true });
@@ -231,20 +258,23 @@ function discoverAvailableGeminiModels_(apiKey) {
       })
       .map(m => String(m.name || '').replace(/^models\//, ''));
 
-    // Ưu tiên: alias flash-latest -> flash mới nhất -> flash-lite -> các model gemini khác
-    valid.sort((a, b) => scoreGeminiModel_(b) - scoreGeminiModel_(a));
+    valid.sort((a, b) => scoreGeminiModel_(b, preferLite) - scoreGeminiModel_(a, preferLite));
     return valid;
   } catch (e) {
     return [];
   }
 }
 
-function scoreGeminiModel_(id) {
+function scoreGeminiModel_(id, preferLite) {
   const s = String(id || '').toLowerCase();
   let score = 0;
+  if (preferLite) {
+    if (s === 'gemini-flash-lite-latest') score += 700;
+    if (s.indexOf('flash-lite') !== -1) score += 450;
+  }
   if (s === 'gemini-flash-latest') score += 500;
   if (s.indexOf('flash') !== -1) score += 200;
-  if (s.indexOf('lite') !== -1) score -= 20;
+  if (!preferLite && s.indexOf('lite') !== -1) score -= 20;
   if (s.indexOf('preview') !== -1 || s.indexOf('exp') !== -1) score -= 10;
   const verMatch = s.match(/gemini-(\d+)(?:\.(\d+))?/);
   if (verMatch) {

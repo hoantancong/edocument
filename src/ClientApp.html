@@ -441,6 +441,10 @@
       noteBox.style.background = '#fef2f2';
       noteBox.style.color = '#991b1b';
       noteBox.style.borderColor = '#fecaca';
+    } else if (type === 'warn') {
+      noteBox.style.background = '#fffbeb';
+      noteBox.style.color = '#92400e';
+      noteBox.style.borderColor = '#fde68a';
     } else if (type === 'loading') {
       noteBox.style.background = '#eff6ff';
       noteBox.style.color = '#1e40af';
@@ -452,6 +456,8 @@
     }
     noteBox.classList.remove('hidden');
   }
+
+  let aiRequestSeq = 0;
 
   function runAiAssistOnDoc() {
     const btn = document.getElementById('btnAiAssist');
@@ -472,12 +478,28 @@
       return;
     }
 
+    const reqId = ++aiRequestSeq;
+    let settled = false;
     btn.disabled = true;
     btn.textContent = '⏳ AI đang đọc & so sánh...';
-    showAiAssistStatus('loading', '⏳ Đang trích xuất văn bản Google Docs và gọi Gemini AI (khoảng 3–8 giây)...');
+    showAiAssistStatus('loading', '⏳ Đang trích xuất văn bản Google Docs và gọi Gemini AI (tối đa 25 giây)...');
+
+    // Guard chống treo giao diện nếu máy chủ Google phản hồi quá chậm
+    const timeoutId = setTimeout(function () {
+      if (settled || reqId !== aiRequestSeq) return;
+      settled = true;
+      btn.disabled = false;
+      btn.textContent = '✨ AI Tóm tắt & So sánh';
+      const msg = '⏳ Yêu cầu AI vượt quá thời gian chờ (30 giây) do máy chủ Gemini (gói miễn phí) đang quá tải. Vui lòng thử bấm lại sau ít giây hoặc nâng cấp lên Gemini API trả phí (Pay-as-you-go).';
+      showAiAssistStatus('warn', msg);
+      showToast(msg);
+    }, 30000);
 
     google.script.run
       .withSuccessHandler(function (res) {
+        if (settled || reqId !== aiRequestSeq) return;
+        settled = true;
+        clearTimeout(timeoutId);
         btn.disabled = false;
         btn.textContent = '✨ AI Tóm tắt & So sánh';
         if (!res || !res.ok) {
@@ -491,13 +513,16 @@
         if (res.summary) document.getElementById('editSummary').value = res.summary;
         if (res.keywords) document.getElementById('editKeywords').value = res.keywords;
         if (res.change_note) document.getElementById('editChangeNote').value = res.change_note;
-        showAiAssistStatus('success', res.message);
-        showToast('AI đã điền xong Tóm tắt, Từ khóa & Ghi chú thay đổi!');
+        showAiAssistStatus(res.warning ? 'warn' : 'success', res.message);
+        showToast(res.warning ? 'Gemini đang quá tải — đã tạm điền tóm tắt cơ bản!' : 'AI đã điền xong Tóm tắt, Từ khóa & Ghi chú thay đổi!');
       })
       .withFailureHandler(function (err) {
+        if (settled || reqId !== aiRequestSeq) return;
+        settled = true;
+        clearTimeout(timeoutId);
         btn.disabled = false;
         btn.textContent = '✨ AI Tóm tắt & So sánh';
-        const errMsg = 'Lỗi gọi AI: ' + (err && err.message ? err.message : String(err));
+        const errMsg = '⛔ Lỗi kết nối máy chủ AI: ' + (err && err.message ? err.message : String(err)) + '. Vui lòng thử lại sau ít giây.';
         showAiAssistStatus('error', errMsg);
         errBox.textContent = errMsg;
         errBox.classList.remove('hidden');
