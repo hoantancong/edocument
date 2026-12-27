@@ -91,6 +91,12 @@ function generateDocMetadataWithAI(payload, demoEmail) {
   try {
     const callResult = callGeminiWithAutoModelFallback_(apiKey, configuredModel, prompt);
     if (!callResult.ok) {
+      // Nếu Google Gemini quá tải tạm thời (503/429) trên mọi model -> tự dùng trích xuất cục bộ để không gián đoạn Demo
+      if (callResult.code === 503 || callResult.code === 429 || callResult.code === 500) {
+        const fb = buildLocalFallbackAiResult_(title, newText, oldText, oldVersion, docId !== '');
+        fb.message = '⚠️ Máy chủ Gemini đang quá tải tạm thời (HTTP ' + callResult.code + '). Đã tự động trích xuất tóm tắt & từ khóa cục bộ từ ' + newText.length + ' ký tự Google Docs!';
+        return fb;
+      }
       return { ok: false, message: callResult.message };
     }
 
@@ -135,17 +141,18 @@ function callGeminiWithAutoModelFallback_(apiKey, preferredModel, prompt) {
     return attempt;
   }
 
-  // Nếu không phải lỗi 404 (ví dụ sai API key 400/403 hoặc hết quota 429) -> trả lỗi ngay
-  if (attempt.code !== 404) {
+  // Chỉ trả lỗi ngay nếu là lỗi xác thực / sai request (400, 401, 403); còn 404/429/500/503 -> tự chuyển model khác!
+  const isRetryable = (attempt.code === 404 || attempt.code === 429 || attempt.code === 500 || attempt.code === 503);
+  if (!isRetryable) {
     return attempt;
   }
 
-  // Gặp 404 -> Tự động lấy danh sách model đang hoạt động cho API key này
+  // Gặp 404/503/429 -> Tự động lấy danh sách model đang hoạt động cho API key này và thử lần lượt
   const candidates = discoverAvailableGeminiModels_(apiKey);
   const tried = {};
   tried[firstModel] = true;
 
-  for (let i = 0; i < candidates.length && i < 4; i++) {
+  for (let i = 0; i < candidates.length && i < 5; i++) {
     const candidate = candidates[i];
     if (tried[candidate]) continue;
     tried[candidate] = true;
@@ -155,7 +162,8 @@ function callGeminiWithAutoModelFallback_(apiKey, preferredModel, prompt) {
       cache.put('GEMINI_RESOLVED_MODEL', candidate, 21600);
       return retry;
     }
-    if (retry.code !== 404) {
+    const retryableNext = (retry.code === 404 || retry.code === 429 || retry.code === 500 || retry.code === 503);
+    if (!retryableNext) {
       return retry;
     }
   }
