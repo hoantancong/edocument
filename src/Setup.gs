@@ -447,6 +447,7 @@ function createDemoDriveFoldersAndDocs() {
 
   invalidateDocsCache();
   try { syncSeniorViewSheet(); } catch (e) {}
+  try { provisionAndSyncAllPersonalSheets(); } catch (e) {}
   Logger.log('=== HOÀN TẤT: ĐÃ TẠO THƯ MỤC & ' + (docRows.length + archiveVersions.length) + ' FILE GOOGLE DOCS THẬT ===');
   Logger.log('Mở thư mục gốc trên Google Drive: ' + rootFolder.getUrl());
 }

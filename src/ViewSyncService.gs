@@ -430,9 +430,31 @@ function renderFriendlyTab_(ss, tabName, bannerTitle, tipText, docs, groupMap) {
   sheet.setRowHeight(3, 34);
 
   if (docs.length > 0) {
+    // Đọc thêm Doc_Versions để fallback nếu cột file_url trên Documents bị trống nhưng bản mới nhất đã có link
+    let latestVersionUrlMap = {};
+    try {
+      const vers = sheetToObjects(TABS.VERSIONS);
+      vers.forEach(v => {
+        if (toBool(v.is_latest) && String(v.file_url || '').trim()) {
+          latestVersionUrlMap[String(v.doc_id)] = String(v.file_url).trim();
+        }
+      });
+    } catch (e) {}
+
+    const linkUrls = [];
     const rows = docs.map((d, idx) => {
-      const safeUrl = String(d.file_url || '').replace(/"/g, '');
-      const linkFormula = safeUrl ? '=HYPERLINK("' + safeUrl + '", "📄 MỞ TÀI LIỆU")' : '(Chưa gắn link)';
+      let safeUrl = String(d.file_url || '').trim();
+      if (!safeUrl && String(d.drive_file_id || '').trim()) {
+        safeUrl = 'https://drive.google.com/file/d/' + String(d.drive_file_id).trim() + '/view';
+      }
+      if (!safeUrl && latestVersionUrlMap[String(d.doc_id)]) {
+        safeUrl = latestVersionUrlMap[String(d.doc_id)];
+      }
+      if (safeUrl && !/^https?:\/\//i.test(safeUrl)) {
+        safeUrl = 'https://' + safeUrl;
+      }
+      linkUrls.push(safeUrl);
+
       const isPrivate = String(d.visibility_scope || '').toUpperCase() === 'GROUP_ONLY';
       const scopeLabel = isPrivate
         ? '🔒 Nội bộ: ' + ((groupMap && groupMap[String(d.allowed_group_id)]) || d.allowed_group_id)
@@ -445,7 +467,7 @@ function renderFriendlyTab_(ss, tabName, bannerTitle, tipText, docs, groupMap) {
         String(d.title || ''),
         String(d.summary || ''),
         '✓ ' + String(d.current_version || 'v1.0'),
-        linkFormula,
+        safeUrl ? '📄 MỞ TÀI LIỆU' : '(Chưa gắn link)',
         String(d.last_updated_at || '').slice(0, 10),
         String(d.owner_email || ''),
       ];
@@ -453,6 +475,18 @@ function renderFriendlyTab_(ss, tabName, bannerTitle, tipText, docs, groupMap) {
 
     sheet.getRange(4, 1, rows.length, colCount)
       .setValues(rows).setFontSize(12).setVerticalAlignment('middle').setWrap(true);
+
+    // Gắn siêu liên kết bằng RichTextValue (hoạt động ổn định 100% ở cả Locale Tiếng Việt & Tiếng Anh, không lỗi công thức!)
+    const richLinks = linkUrls.map(url => {
+      const builder = SpreadsheetApp.newRichTextValue();
+      if (url) {
+        builder.setText('📄 MỞ TÀI LIỆU').setLinkUrl(url);
+      } else {
+        builder.setText('(Chưa gắn link)');
+      }
+      return [builder.build()];
+    });
+    sheet.getRange(4, 7, rows.length, 1).setRichTextValues(richLinks);
 
     sheet.getRange(4, 1, rows.length, 1).setHorizontalAlignment('center');
     sheet.getRange(4, 4, rows.length, 1).setFontWeight('bold').setFontColor('#0F172A');
