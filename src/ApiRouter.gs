@@ -317,14 +317,48 @@ function doPost(e) {
         }
         SpreadsheetApp.flush();
 
-        // Đồng bộ quyền mở thư mục Google Drive cho các tài khoản Gmail thật (không phải @demo.org)
-        incomingUsers.forEach(u => {
+        // Đồng bộ quyền mở thư mục Google Drive & cấp Personal Sheet nếu bật need_sheet_view
+        const personalSheetsMap = {};
+        incomingUsers.forEach((u, idx) => {
           const em = String(u.email || '').trim().toLowerCase();
+          const prev = oldPsMap[em] || { id: '', url: '' };
+          if (prev.url) personalSheetsMap[em] = prev.url;
+
+          const isAct = String(u.status || 'ACTIVE').trim().toUpperCase() === 'ACTIVE';
+          const gids = Array.isArray(u.dept_ids) ? u.dept_ids : ['GRP_ALL'];
+          const needSheet = Boolean(u.app_options && u.app_options.need_sheet_view);
+
+          if (isAct && needSheet && !prev.id) {
+            try {
+              const userObj = {
+                user_id: String(u.employee_id || ''),
+                email: em,
+                full_name: String(u.full_name || em),
+                title: String(u.title || 'Nhân viên'),
+                role: String(u.app_role || 'STAFF').trim().toUpperCase(),
+                group_ids: gids,
+                status: 'ACTIVE',
+              };
+              const ps = provisionSinglePersonalSheet_(userObj, 2 + idx, usrSheet, null, null, null, '');
+              if (ps && ps.sheetUrl) personalSheetsMap[em] = ps.sheetUrl;
+            } catch (psErr) {
+              logActivity('bluecore_sync', 'PERSONAL_SHEET_WARN', em + ': ' + psErr.toString(), 0);
+            }
+          }
+
           if (em && !em.endsWith('@demo.org')) {
-            const isAct = String(u.status || 'ACTIVE').trim().toUpperCase() === 'ACTIVE';
-            const gids = Array.isArray(u.dept_ids) ? u.dept_ids : ['GRP_ALL'];
             try { syncDriveFolderAccessForUser_(em, gids, isAct); } catch (e) {}
           }
+        });
+
+        invalidateDocsCache();
+        logActivity('bluecore_sync', 'CORE_FULL_SYNC', 'Groups=' + incomingDepts.length + ', Users=' + incomingUsers.length, incomingUsers.length);
+        return jsonOut({
+          status: 'ok',
+          action: 'CORE_FULL_SYNC',
+          synced_groups: incomingDepts.length,
+          synced_users: incomingUsers.length,
+          personal_sheets: personalSheetsMap,
         });
       }
 
@@ -335,6 +369,7 @@ function doPost(e) {
         action: 'CORE_FULL_SYNC',
         synced_groups: incomingDepts.length,
         synced_users: incomingUsers.length,
+        personal_sheets: {},
       });
     }
 
