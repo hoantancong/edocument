@@ -524,11 +524,17 @@
       {
         selector: canEdit ? '#btnNewDoc' : '#demoBar',
         title: '5. Cập nhật 30 giây & Trợ lý AI Gemini (Chị Lan)',
-        html: canEdit
-          ? 'Bấm nút <strong>+ Thêm / Cập nhật</strong> đang phát sáng → dán link Google Docs → bấm <strong>✨ AI Tóm tắt &amp; So sánh</strong> để AI tự điền tóm tắt, từ khóa không dấu &amp; so sánh bản cũ.<br/><em>Bảo mật Child-Safe:</em> AI tự động bị chặn nếu tài liệu là <code>GROUP_ONLY</code> hoặc chứa <code>PII</code>.'
-          : 'Tài khoản hiện tại đang ở vai trò <strong>STAFF</strong> (chỉ xem). Hãy đổi sang vai trò <strong>ADMIN / EDITOR / LEAD</strong> ở thanh trên cùng để thấy nút <strong>+ Thêm / Cập nhật</strong> và thử <strong>✨ AI Tóm tắt &amp; So sánh</strong>!',
+        html: (canEdit
+          ? '<ol style="margin:4px 0 0 18px;padding:0;">' +
+              '<li>Tạo 1 file <strong>Google Docs mới</strong>, bật chia sẻ <strong>Công khai (Bất kỳ ai có link đều xem được)</strong> rồi copy link.</li>' +
+              '<li>Bấm nút <strong>+ Thêm / Cập nhật</strong> đang phát sáng ở góc trên.</li>' +
+              '<li>Đặt <strong>Tên tài liệu</strong>, dán <strong>link Google Docs</strong> vào ô Đường dẫn, và đảm bảo ô <strong>Phạm vi bảo mật</strong> đang chọn <strong>Toàn tổ chức (Công khai)</strong>.</li>' +
+              '<li>Bấm <strong>✨ AI Tóm tắt &amp; So sánh</strong> để Gemini AI tự đọc văn bản, tóm tắt 2–3 dòng &amp; sinh từ khóa không dấu!</li>' +
+            '</ol>' +
+            '<div style="margin-top:6px;font-size:12px;color:#64748b;">🔒 <em>Lưu ý Child-Safe:</em> Nếu chọn phạm vi <code>Chỉ nội bộ nhóm (GROUP_ONLY)</code> hoặc tick <code>PII</code>, AI sẽ tự động bị chặn để bảo vệ dữ liệu mật.</div>'
+          : 'Tài khoản hiện tại đang ở vai trò <strong>STAFF</strong> (chỉ xem). Hãy đổi sang vai trò <strong>ADMIN / EDITOR</strong> ở thanh trên cùng để thấy nút <strong>+ Thêm / Cập nhật</strong>, sau đó tạo 1 file Google Docs public, dán link, chọn <strong>Toàn tổ chức (Công khai)</strong> và bấm <strong>✨ AI Tóm tắt &amp; So sánh</strong>!'),
         extraHtml: canEdit
-          ? '<button type="button" class="btn btn-primary" style="padding:5px 10px;font-size:12px;" onclick="openEditorModal(null)">✨ Mở thử form Thêm / AI</button>'
+          ? '<button type="button" class="btn btn-primary" style="padding:5px 10px;font-size:12px;" onclick="openEditorModal(null)">✨ Mở ngay form Thêm &amp; thử AI</button>'
           : '',
       },
       {
