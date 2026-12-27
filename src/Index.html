@@ -23,7 +23,8 @@
         <h1 class="app-title">BlueDocument</h1>
         <p id="userSubtitle" class="user-subtitle">Đang tải thông tin...</p>
       </div>
-      <div class="header-actions" style="display:flex;gap:8px;flex-wrap:wrap;">
+      <div class="header-actions" style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;">
+        <button id="btnStartBdTour" class="btn btn-secondary" style="background:rgba(255,255,255,0.14);color:#fff;border:1px solid rgba(255,255,255,0.35);" onclick="startBdTour(0)">🎓 Hướng dẫn Demo</button>
         <button id="btnNewDoc" class="btn btn-primary hidden" onclick="openEditorModal(null)">+ Thêm / Cập nhật</button>
       </div>
     </div>
@@ -169,6 +170,45 @@
           <button id="btnSubmitDoc" type="submit" class="btn btn-primary">Xuất bản bản mới</button>
         </div>
       </form>
+    </div>
+  </div>
+
+  <!-- MODAL HỎI BẮT ĐẦU CHẾ ĐỘ DEMO (BẮT BUỘC XÁC NHẬN, KHÔNG ĐÓNG KHI BẤM RA NGOÀI) -->
+  <div id="bdTourAskModal" class="modal-backdrop bd-tour-ask-backdrop hidden" onclick="shakeBdTourAskCard(event)">
+    <div id="bdTourAskCard" class="modal-card bd-tour-ask-card" onclick="event.stopPropagation()">
+      <div class="modal-header" style="background:#0f4c81;color:#fff;">
+        <h3 style="margin:0;color:#fff;">🎓 Chào mừng đến với BlueDocument</h3>
+      </div>
+      <div class="modal-body" style="padding:20px;">
+        <p style="margin:0 0 10px;font-size:14.5px;line-height:1.55;">
+          Bạn có muốn bắt đầu <strong>Chế độ Hướng dẫn tương tác (Demo)</strong> không?
+        </p>
+        <div style="background:#f0f9ff;border:1px solid #bae6fd;border-radius:8px;padding:12px 14px;font-size:13px;color:#0c4a6e;line-height:1.55;margin-bottom:16px;">
+          <strong>Trong 2 phút, bạn sẽ trải nghiệm trực tiếp:</strong><br/>
+          1. Đổi vai sang <strong>tài khoản Gmail vừa tạo từ BlueCore</strong> &amp; kiểm chứng bảo mật Zero-Leakage.<br/>
+          2. Tìm kiếm quy trình <strong>0ms không dấu</strong> cho cán bộ địa bàn (Chị Mai) &amp; khu vực Onboarding (Anh Nam).<br/>
+          3. Mở tài liệu Google Docs thật, quản lý phiên bản &amp; thử <strong>✨ AI Tóm tắt &amp; So sánh</strong> (Chị Lan / Chị Hà).
+        </div>
+        <div style="display:flex;gap:10px;justify-content:flex-end;flex-wrap:wrap;">
+          <button type="button" class="btn btn-secondary" onclick="declineBdTour()">Bỏ qua, vào thẳng ứng dụng</button>
+          <button type="button" class="btn btn-primary" onclick="acceptBdTour()">🚀 Bắt đầu Demo ngay</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- THẺ HƯỚNG DẪN TƯƠNG TÁC NỔI (FLOATING COACH CARD) -->
+  <div id="bdTourCoach" class="bd-tour-coach hidden">
+    <div class="bd-tour-head">
+      <span id="bdTourBadge" class="bd-tour-badge">Bước 1 / 6</span>
+      <button type="button" class="bd-tour-close" onclick="endBdTour()" title="Thoát chế độ Demo">✕ Thoát</button>
+    </div>
+    <h4 id="bdTourTitle" class="bd-tour-title"></h4>
+    <div id="bdTourBody" class="bd-tour-body"></div>
+    <div id="bdTourExtra" class="bd-tour-extra hidden"></div>
+    <div class="bd-tour-foot">
+      <button id="bdTourPrev" type="button" class="btn btn-secondary" style="padding:6px 12px;font-size:12.5px;" onclick="prevBdTourStep()">‹ Quay lại</button>
+      <button id="bdTourNext" type="button" class="btn btn-primary" style="padding:6px 12px;font-size:12.5px;" onclick="nextBdTourStep()">Tiếp theo ›</button>
     </div>
   </div>
 

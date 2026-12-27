@@ -341,4 +341,47 @@
     z-index: 200;
     box-shadow: 0 8px 20px rgba(0, 0, 0, 0.25);
   }
+  /* ==================== INTERACTIVE DEMO TUTORIAL ==================== */
+  .bd-tour-ask-backdrop { z-index: 2000; background: rgba(15, 23, 42, 0.72); backdrop-filter: blur(2px); }
+  .bd-tour-ask-card { max-width: 480px; border: 2px solid #0ea5e9; box-shadow: 0 20px 50px rgba(0,0,0,0.35); }
+  @keyframes bdTourShake {
+    0%, 100% { transform: translateX(0); }
+    20%, 60% { transform: translateX(-7px); }
+    40%, 80% { transform: translateX(7px); }
+  }
+  .bd-tour-shake { animation: bdTourShake 0.35s ease; }
+
+  .bd-tour-highlight {
+    position: relative !important;
+    z-index: 950 !important;
+    outline: 3px solid #f59e0b !important;
+    outline-offset: 3px !important;
+    box-shadow: 0 0 0 6px rgba(245, 158, 11, 0.28) !important;
+    border-radius: 10px;
+  }
+
+  .bd-tour-coach {
+    position: fixed;
+    right: 20px;
+    bottom: 20px;
+    width: 390px;
+    max-width: calc(100vw - 24px);
+    background: #ffffff;
+    border: 2px solid #0f4c81;
+    border-radius: 14px;
+    box-shadow: 0 18px 42px rgba(15, 76, 129, 0.28);
+    padding: 16px 18px;
+    z-index: 1500;
+  }
+  .bd-tour-head { display: flex; justify-content: space-between; align-items: center; margin-bottom: 8px; }
+  .bd-tour-badge { background: #e0f2fe; color: #0369a1; font-size: 12px; font-weight: 700; padding: 3px 10px; border-radius: 999px; }
+  .bd-tour-close { background: none; border: none; color: #64748b; font-size: 12.5px; cursor: pointer; font-weight: 600; }
+  .bd-tour-close:hover { color: #dc2626; }
+  .bd-tour-title { margin: 0 0 8px; font-size: 15.5px; color: #0f4c81; line-height: 1.35; }
+  .bd-tour-body { font-size: 13.5px; color: #334155; line-height: 1.55; margin-bottom: 12px; }
+  .bd-tour-extra { display: flex; gap: 8px; flex-wrap: wrap; margin-bottom: 12px; }
+  .bd-tour-foot { display: flex; justify-content: space-between; align-items: center; gap: 8px; border-top: 1px solid #e2e8f0; padding-top: 10px; }
+  @media (max-width: 600px) {
+    .bd-tour-coach { right: 12px; left: 12px; bottom: 12px; width: auto; }
+  }
 </style>
