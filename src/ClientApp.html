@@ -179,9 +179,9 @@
     sec.classList.remove('hidden');
     list.innerHTML = state.onboardingDocs.map((d, idx) =>
       '<div class="onboarding-card" onclick="openDetailModal(\'' + escapeHtml(d.doc_id) + '\', \'\')">' +
-        '<div class="ob-step">Bước ' + (idx + 1) + ' • ' + escapeHtml(d.group_name) + '</div>' +
-        '<div class="ob-title">' + escapeHtml(d.title) + '</div>' +
-        '<div class="ob-meta">Bản mới nhất: ' + escapeHtml(d.current_version) + '</div>' +
+      '<div class="ob-step">Bước ' + (idx + 1) + ' • ' + escapeHtml(d.group_name) + '</div>' +
+      '<div class="ob-title">' + escapeHtml(d.title) + '</div>' +
+      '<div class="ob-meta">Bản mới nhất: ' + escapeHtml(d.current_version) + '</div>' +
       '</div>'
     ).join('');
   }
@@ -213,7 +213,7 @@
 
       const archiveBtn = d.can_edit
         ? '<button class="btn btn-secondary" style="color:#991b1b;background:#fee2e2;" onclick="confirmArchiveDoc(\'' +
-            escapeHtml(d.doc_id) + '\', \'' + escapeHtml(d.title) + '\')">🗄️ Ngừng áp dụng</button>'
+        escapeHtml(d.doc_id) + '\', \'' + escapeHtml(d.title) + '\')">🗄️ Ngừng áp dụng</button>'
         : '';
 
       const confirmBtn = (d.is_review_due && d.can_edit)
@@ -222,7 +222,7 @@
 
       const pinBtn = d.can_pin
         ? '<button class="btn btn-secondary" onclick="togglePin(\'' + escapeHtml(d.doc_id) + '\',' + (!d.is_onboarding) + ')">' +
-            (d.is_onboarding ? 'Bỏ ghim Đọc trước' : '⭐ Ghim Đọc trước') + '</button>'
+        (d.is_onboarding ? 'Bỏ ghim Đọc trước' : '⭐ Ghim Đọc trước') + '</button>'
         : '';
 
       // Nút demo giúp giám khảo test nhanh trường hợp mở link bản cũ (Chị Hà)
@@ -237,22 +237,22 @@
 
       return '<article class="doc-card">' +
         '<div class="doc-top">' +
-          '<h3 class="doc-title" onclick="openDetailModal(\'' + escapeHtml(d.doc_id) + '\', \'\')">' + escapeHtml(d.title) + '</h3>' +
+        '<h3 class="doc-title" onclick="openDetailModal(\'' + escapeHtml(d.doc_id) + '\', \'\')">' + escapeHtml(d.title) + '</h3>' +
         '</div>' +
         '<p class="doc-summary">' + escapeHtml(d.summary) + '</p>' +
         '<div class="badges">' +
-          '<span class="badge badge-valid">✓ Đang hiệu lực • ' + escapeHtml(d.current_version) + '</span>' +
-          lockBadge +
-          '<span class="badge badge-cat">' + escapeHtml(d.category) + '</span>' +
-          '<span class="badge badge-cat" id="openCount_' + escapeHtml(d.doc_id) + '">👁️ ' + Number(d.open_count || 0) + ' lượt mở</span>' +
-          dueBadge +
+        '<span class="badge badge-valid">✓ Đang hiệu lực • ' + escapeHtml(d.current_version) + '</span>' +
+        lockBadge +
+        '<span class="badge badge-cat">' + escapeHtml(d.category) + '</span>' +
+        '<span class="badge badge-cat" id="openCount_' + escapeHtml(d.doc_id) + '">👁️ ' + Number(d.open_count || 0) + ' lượt mở</span>' +
+        dueBadge +
         '</div>' +
         '<div class="doc-actions">' +
-          openBtn +
-          '<button class="btn btn-outline" onclick="openDetailModal(\'' + escapeHtml(d.doc_id) + '\', \'\')">Chi tiết & Lịch sử</button>' +
-          editBtn + archiveBtn + confirmBtn + pinBtn + oldLinkTestBtn +
+        openBtn +
+        '<button class="btn btn-outline" onclick="openDetailModal(\'' + escapeHtml(d.doc_id) + '\', \'\')">Chi tiết & Lịch sử</button>' +
+        editBtn + archiveBtn + confirmBtn + pinBtn + oldLinkTestBtn +
         '</div>' +
-      '</article>';
+        '</article>';
     }).join('');
   }
 
@@ -278,7 +278,7 @@
             '<strong>⚠️ CẢNH BÁO BẢN CŨ:</strong> Bạn vừa mở đường dẫn của phiên bản cũ (<strong>' +
             escapeHtml(res.requestedVersion) + '</strong>). Hệ thống đã tự động chuyển sang bản mới nhất <strong>' +
             escapeHtml(d.current_version) + '</strong> bên dưới!' +
-          '</div>';
+            '</div>';
         }
 
         const detailOpenHtml = /^https?:\/\//i.test(String(d.file_url || '').trim())
@@ -289,17 +289,17 @@
           '<span class="badge badge-valid">✓ Bản mới nhất: ' + escapeHtml(d.current_version) + '</span>' +
           '<span class="badge badge-cat">Phụ trách: ' + escapeHtml(d.owner_email) + '</span>' +
           '<span class="badge badge-cat">Cập nhật: ' + escapeHtml(d.last_updated_at) + '</span>' +
-        '</div>' +
-        '<p>' + escapeHtml(d.summary) + '</p>' +
-        detailOpenHtml +
-        '<h4>Lịch sử phiên bản</h4>';
+          '</div>' +
+          '<p>' + escapeHtml(d.summary) + '</p>' +
+          detailOpenHtml +
+          '<h4>Lịch sử phiên bản</h4>';
 
         (res.versions || []).forEach(v => {
           html += '<div class="version-item' + (v.is_latest ? ' latest' : '') + '">' +
             '<strong>' + escapeHtml(v.version_number) + (v.is_latest ? ' (Đang hiệu lực)' : ' (Đã lưu trữ)') + '</strong> — ' +
             escapeHtml(v.updated_at) + ' bởi ' + escapeHtml(v.updated_by) +
             '<div>' + escapeHtml(v.change_note) + '</div>' +
-          '</div>';
+            '</div>';
         });
 
         document.getElementById('detailBody').innerHTML = html;
@@ -556,7 +556,7 @@
         title: '2. Tìm kiếm tức thì 0ms không dấu (Chị Mai — Địa bàn)',
         html: 'Dành cho nhân viên đi địa bàn dùng điện thoại: gõ tiếng Việt không dấu như <strong>tam ung</strong> hoặc <strong>bao ve tre em</strong> để lọc ngay kết quả bản mới nhất trong tích tắc.',
         extraHtml: '<button type="button" class="btn btn-secondary" style="padding:5px 10px;font-size:12px;" onclick="demoQuickSearch(\'tam ung\')">⚡ Thử gõ "tam ung"</button>' +
-                   '<button type="button" class="btn btn-secondary" style="padding:5px 10px;font-size:12px;" onclick="demoQuickSearch(\'\')">✕ Xóa lọc</button>',
+          '<button type="button" class="btn btn-secondary" style="padding:5px 10px;font-size:12px;" onclick="demoQuickSearch(\'\')">✕ Xóa lọc</button>',
       },
       {
         selector: '#onboardingSection',
@@ -573,12 +573,12 @@
         title: '5. Cập nhật 30 giây & Trợ lý AI Gemini (Chị Lan)',
         html: (canEdit
           ? '<ol style="margin:4px 0 0 18px;padding:0;">' +
-              '<li>Tạo 1 file <strong>Google Docs mới</strong>, bật chia sẻ <strong>Công khai (Bất kỳ ai có link đều xem được)</strong> rồi copy link.</li>' +
-              '<li>Bấm nút <strong>+ Thêm / Cập nhật</strong> đang phát sáng ở góc trên.</li>' +
-              '<li>Đặt <strong>Tên tài liệu</strong>, dán <strong>link Google Docs</strong> vào ô Đường dẫn, và đảm bảo ô <strong>Phạm vi bảo mật</strong> đang chọn <strong>Toàn tổ chức (Công khai)</strong>.</li>' +
-              '<li>Bấm <strong>✨ AI Tóm tắt &amp; So sánh</strong> để Gemini AI tự đọc văn bản, tóm tắt 2–3 dòng &amp; sinh từ khóa không dấu!</li>' +
-            '</ol>' +
-            '<div style="margin-top:6px;font-size:12px;color:#64748b;">🔒 <em>Lưu ý Child-Safe:</em> Nếu chọn phạm vi <code>Chỉ nội bộ nhóm (GROUP_ONLY)</code> hoặc tick <code>PII</code>, AI sẽ tự động bị chặn để bảo vệ dữ liệu mật.</div>'
+          '<li>Tạo 1 file <strong>Google Docs mới</strong>, bật chia sẻ <strong>Công khai (Bất kỳ ai có link đều xem được)</strong> rồi copy link.</li>' +
+          '<li>Bấm nút <strong>+ Thêm / Cập nhật</strong> đang phát sáng ở góc trên.</li>' +
+          '<li>Đặt <strong>Tên tài liệu</strong>, dán <strong>link Google Docs</strong> vào ô Đường dẫn, và đảm bảo ô <strong>Phạm vi bảo mật</strong> đang chọn <strong>Toàn tổ chức (Công khai)</strong>.</li>' +
+          '<li>Bấm <strong>✨ AI Tóm tắt &amp; So sánh</strong> để Gemini AI tự đọc văn bản, tóm tắt 2–3 dòng &amp; sinh từ khóa không dấu!</li>' +
+          '</ol>' +
+          '<div style="margin-top:6px;font-size:12px;color:#64748b;">🔒 <em>Lưu ý Child-Safe:</em> Nếu chọn phạm vi <code>Chỉ nội bộ nhóm (GROUP_ONLY)</code> hoặc tick <code>PII</code>, AI sẽ tự động bị chặn để bảo vệ dữ liệu mật.</div>'
           : 'Tài khoản hiện tại đang ở vai trò <strong>STAFF</strong> (chỉ xem). Hãy đổi sang vai trò <strong>ADMIN / EDITOR</strong> ở thanh trên cùng để thấy nút <strong>+ Thêm / Cập nhật</strong>, sau đó tạo 1 file Google Docs public, dán link, chọn <strong>Toàn tổ chức (Công khai)</strong> và bấm <strong>✨ AI Tóm tắt &amp; So sánh</strong>!'),
         extraHtml: canEdit
           ? '<button type="button" class="btn btn-primary" style="padding:5px 10px;font-size:12px;" onclick="openEditorModal(null)">✨ Mở ngay form Thêm &amp; thử AI</button>'
@@ -608,11 +608,7 @@
     }
     if (!bdTour.asked) {
       bdTour.asked = true;
-      let seen = false;
-      try { seen = localStorage.getItem(BD_TOUR_KEY) === '1'; } catch (e) {}
-      if (!seen) {
-        document.getElementById('bdTourAskModal').classList.remove('hidden');
-      }
+      document.getElementById('bdTourAskModal').classList.remove('hidden');
     }
   }
 
@@ -626,13 +622,13 @@
   }
 
   function acceptBdTour() {
-    try { localStorage.setItem(BD_TOUR_KEY, '1'); } catch (e) {}
+    try { localStorage.setItem(BD_TOUR_KEY, '1'); } catch (e) { }
     document.getElementById('bdTourAskModal').classList.add('hidden');
     startBdTour(0);
   }
 
   function declineBdTour() {
-    try { localStorage.setItem(BD_TOUR_KEY, '1'); } catch (e) {}
+    try { localStorage.setItem(BD_TOUR_KEY, '1'); } catch (e) { }
     document.getElementById('bdTourAskModal').classList.add('hidden');
   }
 
@@ -658,7 +654,7 @@
       const el = document.querySelector(s.selector);
       if (el && !el.classList.contains('hidden')) {
         el.classList.add('bd-tour-highlight');
-        try { el.scrollIntoView({ behavior: 'smooth', block: 'center' }); } catch (e) {}
+        try { el.scrollIntoView({ behavior: 'smooth', block: 'center' }); } catch (e) { }
       }
     }
 
