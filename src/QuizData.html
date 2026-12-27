@@ -1,0 +1,338 @@
+<script>
+  /**
+   * Thư viện 30 câu hỏi trắc nghiệm Onboarding cho nhân viên mới (Demo)
+   * Chủ đề: Vai trò & trách nhiệm, Bảo vệ trẻ em, Bảo mật nội bộ, Quy trình chuẩn, Tình huống giả định.
+   */
+  window.ONBOARDING_QUIZ_BANK = [
+    {
+      q: 'Khi cần tra cứu một quy trình hoặc biểu mẫu (như xin tạm ứng, nghỉ phép), bạn nên lấy tài liệu ở đâu để đảm bảo đúng bản mới nhất?',
+      options: [
+        'Hỏi đồng nghiệp gửi lại file cũ qua Zalo/Email',
+        'Tra cứu trực tiếp trên BlueDocument (hoặc Personal Sheet được cấp)',
+        'Tìm lại bản đã tải về máy từ vài tháng trước',
+        'Tự tạo một biểu mẫu tương tự theo trí nhớ'
+      ],
+      answer: 1,
+      explain: 'BlueDocument là nguồn chuẩn duy nhất (Single Source of Truth) luôn hiển thị phiên bản đang hiệu lực.'
+    },
+    {
+      q: 'Trong 2 tuần đầu tiên sau khi gia nhập tổ chức, nhân viên mới nên ưu tiên đọc nhóm tài liệu nào trước?',
+      options: [
+        'Đọc ngẫu nhiên bất kỳ thư mục nào trên Google Drive',
+        'Chỉ đọc khi nào có sự cố xảy ra',
+        'Các tài liệu trong mục "Bắt đầu tại đây (Nên đọc trước)" trên BlueDocument',
+        'Không cần đọc vì sẽ hỏi trực tiếp trưởng nhóm mọi việc'
+      ],
+      answer: 2,
+      explain: 'Mục "Bắt đầu tại đây" tổng hợp các chính sách cốt lõi và quy trình bắt buộc của tổ chức & nhóm bạn tham gia.'
+    },
+    {
+      q: 'Chính sách Bảo vệ Trẻ em (Child Safeguarding Policy) áp dụng cho đối tượng nào trong tổ chức?',
+      options: [
+        'Chỉ áp dụng cho cán bộ đi địa bàn trực tiếp gặp trẻ',
+        'Áp dụng bắt buộc cho 100% nhân viên, tư vấn viên và tình nguyện viên',
+        'Chỉ áp dụng cho Ban Giám đốc và Phòng Nhân sự',
+        'Chỉ áp dụng với nhân viên chính thức trên 1 năm'
+      ],
+      answer: 1,
+      explain: 'Mọi thành viên tham gia hoạt động của tổ chức đều phải tuân thủ tuyệt đối Chính sách Bảo vệ Trẻ em.'
+    },
+    {
+      q: 'Khi đi địa bàn hoặc hỗ trợ trẻ em, việc chụp ảnh/quay video có mặt trẻ để đăng lên Facebook cá nhân có được phép không?',
+      options: [
+        'Được phép nếu bài đăng mang mục đích tích cực, lan tỏa điều tốt',
+        'Được phép nếu chỉ đăng ở chế độ Bạn bè',
+        'Tuyệt đối KHÔNG được phép vì vi phạm nghiêm trọng quyền riêng tư & an toàn của trẻ',
+        'Được phép nếu che mờ một phần khuôn mặt bằng điện thoại'
+      ],
+      answer: 2,
+      explain: 'Không bao giờ tự ý chụp ảnh, chia sẻ hình ảnh hay thông tin nhận dạng trẻ lên mạng xã hội cá nhân.'
+    },
+    {
+      q: 'Nếu bạn phát hiện hoặc nghi ngờ một tình huống xâm hại/mất an toàn đối với trẻ em, việc đầu tiên bạn cần làm là gì?',
+      options: [
+        'Tự mình điều tra âm thầm cho đến khi có đủ bằng chứng chắc chắn',
+        'Kể lại cho bạn bè bên ngoài để xin lời khuyên',
+        'Báo cáo ngay lập tức cho Đầu mối Bảo vệ Trẻ em / Quản lý theo đúng quy trình khẩn cấp',
+        'Chờ đến cuộc họp giao ban cuối tháng rồi mới báo cáo'
+      ],
+      answer: 2,
+      explain: 'Mọi dấu hiệu mất an toàn với trẻ cần được báo cáo khẩn cấp đúng kênh quy định, giữ bí mật tuyệt đối.'
+    },
+    {
+      q: 'Một nhân viên thuộc phòng ban khác nhắn tin nhờ bạn gửi giúp 1 tài liệu gắn nhãn "🔒 Chỉ nội bộ nhóm". Bạn nên xử lý thế nào?',
+      options: [
+        'Gửi ngay vì đều là đồng nghiệp trong cùng tổ chức',
+        'Chụp ảnh màn hình gửi riêng cho nhanh',
+        'Từ chối lịch sự và hướng dẫn họ liên hệ Trưởng phòng chủ quản để xin cấp quyền chính thức',
+        'Tải về máy rồi đổi tên file trước khi gửi'
+      ],
+      answer: 2,
+      explain: 'Tài liệu nội bộ (GROUP_ONLY) được khóa theo nguyên tắc Zero-Leakage, không chia sẻ ngoài phạm vi được cấp quyền.'
+    },
+    {
+      q: 'Khi mở một đường link tài liệu cũ và BlueDocument hiện cảnh báo màu đỏ "ĐÂY LÀ PHIÊN BẢN CŨ ĐÃ HẾT HIỆU LỰC", bạn nên làm gì?',
+      options: [
+        'Vẫn tiếp tục dùng bản cũ vì nội dung chắc không khác nhiều',
+        'Bấm ngay nút chuyển sang phiên bản mới nhất trên banner cảnh báo và dùng bản mới',
+        'Tự sửa vài con số trên bản cũ cho giống bản mới',
+        'Bỏ qua cảnh báo vì hệ thống có thể báo nhầm'
+      ],
+      answer: 1,
+      explain: 'Luôn chuyển sang phiên bản mới nhất đang hiệu lực để tránh áp dụng sai chính sách hoặc biểu mẫu cũ.'
+    },
+    {
+      q: 'Khi cần gửi dữ liệu có chứa thông tin cá nhân (PII) của nhân sự hoặc người thụ hưởng, điều nào sau đây là KHÔNG ĐƯỢC PHÉP?',
+      options: [
+        'Lưu trữ trong thư mục nội bộ đã phân quyền đúng phòng ban',
+        'Đưa trực tiếp nội dung chứa thông tin cá nhân/trẻ em lên các công cụ AI công cộng để tóm tắt',
+        'Đánh dấu cờ chứa dữ liệu nhạy cảm khi quản lý trên hệ thống',
+        'Chỉ chia sẻ cho đúng người có thẩm quyền xử lý'
+      ],
+      answer: 1,
+      explain: 'Tuyệt đối không gửi dữ liệu PII/trẻ em lên AI bên ngoài — hệ thống BlueDocument cũng tự động chặn AI với loại tài liệu này.'
+    },
+    {
+      q: 'Trách nhiệm cơ bản của mỗi nhân viên đối với tài khoản email công việc (@tổ chức) là gì?',
+      options: [
+        'Có thể chia sẻ mật khẩu cho đồng nghiệp thân thiết để nhờ kiểm tra mail khi bận',
+        'Bật xác thực 2 lớp (2FA), giữ bí mật mật khẩu và không dùng email công việc đăng ký dịch vụ cá nhân',
+        'Đặt mật khẩu đơn giản như 123456 để dễ nhớ',
+        'Đăng nhập sẵn trên máy tính công cộng không cần đăng xuất'
+      ],
+      answer: 1,
+      explain: 'Tài khoản Google Workspace là chìa khóa truy cập toàn bộ dữ liệu nội bộ, bắt buộc bảo vệ bằng mật khẩu mạnh và 2FA.'
+    },
+    {
+      q: 'Khi bạn đi công tác địa bàn và cần xin tạm ứng chi phí, bước nào sau đây là đúng quy trình?',
+      options: [
+        'Tự ứng tiền túi trước, đi về rồi mới báo miệng cho kế toán',
+        'Lấy mẫu Đề nghị tạm ứng bản mới nhất trên BlueDocument, điền đủ thông tin và trình duyệt trước chuyến đi',
+        'Nhắn tin tổng số tiền qua chat cho phòng Tài chính chuyển khoản',
+        'Mượn tạm quỹ của dự án khác mà không cần ghi chép'
+      ],
+      answer: 1,
+      explain: 'Xin tạm ứng phải đúng biểu mẫu hiện hành và có phê duyệt trước khi chi tiêu để đảm bảo minh bạch tài chính NGO.'
+    },
+    {
+      q: 'Sau khi kết thúc chuyến công tác có tạm ứng, nhân viên có trách nhiệm gì về mặt chứng từ?',
+      options: [
+        'Chỉ cần báo miệng số tiền đã tiêu',
+        'Hoàn ứng và nộp đầy đủ hóa đơn, chứng từ hợp lệ đúng thời hạn quy định',
+        'Giữ lại hóa đơn đến cuối năm mới nộp một lần',
+        'Nếu mất hóa đơn thì tự viết giấy tay thay thế mà không cần báo cáo'
+      ],
+      answer: 1,
+      explain: 'Thanh quyết toán đầy đủ hóa đơn hợp lệ đúng hạn là yêu cầu bắt buộc về kiểm toán và giải trình với nhà tài trợ.'
+    },
+    {
+      q: 'Nếu bạn phát hiện một quy trình trên BlueDocument có nội dung không còn khớp với thực tế áp dụng, bạn nên làm gì?',
+      options: [
+        'Im lặng làm theo cách riêng của mình',
+        'Liên hệ trực tiếp Người phụ trách (Owner) ghi trên thẻ tài liệu để góp ý cập nhật',
+        'Tự ý xóa file đó đi',
+        'Phàn nàn trong nhóm chat chung mà không báo cho người phụ trách'
+      ],
+      answer: 1,
+      explain: 'Mỗi tài liệu trên BlueDocument đều ghi rõ Người phụ trách (Owner) để tiếp nhận phản hồi và cập nhật kịp thời.'
+    },
+    {
+      q: 'Trong giờ làm việc, nếu bạn có việc đột xuất cần xin nghỉ phép hoặc ra ngoài xử lý việc riêng, bạn cần làm gì?',
+      options: [
+        'Cứ nghỉ trước, hôm sau đi làm rồi báo lại sau',
+        'Thông báo sớm cho Quản lý trực tiếp và thực hiện đăng ký nghỉ theo đúng quy trình Nhân sự',
+        'Chỉ cần nhắn riêng cho một đồng nghiệp cùng bàn biết',
+        'Tắt điện thoại để tránh bị làm phiền'
+      ],
+      answer: 1,
+      explain: 'Chủ động báo Quản lý trực tiếp và làm đơn đúng quy trình giúp nhóm sắp xếp công việc không bị gián đoạn.'
+    },
+    {
+      q: 'Tình huống: Bạn nhận được một email lạ có tiêu đề "Khẩn cấp: Cập nhật mật khẩu ngay trong 5 phút" kèm đường link lạ. Bạn nên làm gì?',
+      options: [
+        'Bấm ngay vào link và nhập mật khẩu email công ty để tránh bị khóa',
+        'Chuyển tiếp cho tất cả mọi người trong phòng bấm thử',
+        'KHÔNG bấm vào link, kiểm tra kỹ địa chỉ người gửi và báo ngay cho bộ phận IT',
+        'Trả lời email đó để hỏi xem ai gửi'
+      ],
+      answer: 2,
+      explain: 'Đây là dấu hiệu điển hình của email giả mạo (Phishing). Tuyệt đối không bấm link lạ và báo ngay cho IT.'
+    },
+    {
+      q: 'Tình huống: Bạn vô tình làm mất điện thoại công việc (hoặc điện thoại cá nhân có đăng nhập email công ty) khi đi địa bàn. Bạn cần làm gì ngay lập tức?',
+      options: [
+        'Chờ 2–3 ngày xem có ai nhặt được trả lại không rồi mới báo',
+        'Báo ngay cho bộ phận IT để khóa phiên đăng nhập từ xa và bảo vệ dữ liệu tổ chức',
+        'Chỉ cần mua SIM mới là xong',
+        'Không cần báo vì điện thoại có đặt mã PIN 4 số'
+      ],
+      answer: 1,
+      explain: 'Báo IT ngay lập tức giúp thu hồi phiên đăng nhập Google Workspace từ xa, ngăn chặn rò rỉ dữ liệu nhạy cảm.'
+    },
+    {
+      q: 'Khi giao tiếp với đồng nghiệp giữa các phòng ban khác nhau, thái độ và nguyên tắc làm việc chuẩn mực là gì?',
+      options: [
+        'Chỉ tập trung làm phần việc của mình, việc phòng khác không cần quan tâm',
+        'Tôn trọng, lắng nghe, phối hợp minh bạch và trao đổi trực tiếp trên tinh thần xây dựng',
+        'Đổ lỗi cho bộ phận khác khi tiến độ chung bị chậm',
+        'Giữ kín thông tin cần phối hợp để tránh thêm việc'
+      ],
+      answer: 1,
+      explain: 'Sự tôn trọng và phối hợp minh bạch giữa văn phòng và địa bàn là nền tảng hiệu quả của tổ chức.'
+    },
+    {
+      q: 'Khi nhận một nhiệm vụ mới nhưng có điểm chưa rõ yêu cầu hoặc vượt quá thẩm quyền quyết định, bạn nên làm gì?',
+      options: [
+        'Tự đoán ý và làm theo cảm tính cho nhanh',
+        'Để đó không làm cho đến khi sếp hỏi lại',
+        'Chủ động hỏi lại Quản lý trực tiếp để làm rõ phạm vi, tiêu chí và xin phê duyệt nếu vượt thẩm quyền',
+        'Nhờ một nhân viên mới khác quyết định thay'
+      ],
+      answer: 2,
+      explain: 'Làm rõ yêu cầu sớm giúp tránh làm sai hướng, tiết kiệm thời gian và đảm bảo đúng thẩm quyền.'
+    },
+    {
+      q: 'Tình huống: Một phóng viên hoặc người lạ gọi điện trực tiếp cho bạn hỏi thông tin về dự án và hoàn cảnh cụ thể của trẻ được hỗ trợ. Bạn xử lý ra sao?',
+      options: [
+        'Chia sẻ nhiệt tình toàn bộ câu chuyện để quảng bá cho tổ chức',
+        'Cung cấp tên thật và địa chỉ gia đình trẻ để phóng viên tự liên hệ',
+        'Lịch sự từ chối cung cấp thông tin chi tiết và chuyển đầu mối sang Bộ phận Truyền thông / Quản lý',
+        'Gửi nhanh báo cáo nội bộ qua email cho họ tham khảo'
+      ],
+      answer: 2,
+      explain: 'Mọi phát ngôn báo chí và chia sẻ thông tin bên ngoài phải đi qua đầu mối Truyền thông và tuân thủ bảo mật trẻ em.'
+    },
+    {
+      q: 'Tại sao tổ chức yêu cầu sử dụng tài liệu gốc trên Google Drive công việc thay vì tải về lưu rải rác trên USB hoặc máy tính cá nhân?',
+      options: [
+        'Để kiểm soát quyền truy cập tập trung, tránh thất lạc dữ liệu và luôn đảm bảo mọi người dùng đúng bản mới nhất',
+        'Vì máy tính cá nhân không mở được file Word',
+        'Chỉ là quy định hình thức, lưu đâu cũng được',
+        'Vì Google Drive không tốn dung lượng'
+      ],
+      answer: 0,
+      explain: 'Lưu trữ tập trung trên Google Workspace giúp phân quyền chặt chẽ, sao lưu an toàn và thu hồi quyền dễ dàng.'
+    },
+    {
+      q: 'Tình huống: Một nhà cung cấp dịch vụ đề nghị tặng bạn một món quà giá trị lớn để ưu tiên chọn báo giá của họ. Bạn cần làm gì?',
+      options: [
+        'Nhận quà vì đó là phép lịch sự trong kinh doanh',
+        'Nhận nhưng không nói cho ai biết',
+        'Từ chối thẳng thắn và báo cáo theo chính sách Phòng chống xung đột lợi ích / Minh bạch mua sắm',
+        'Nhận rồi chia cho đồng nghiệp trong phòng'
+      ],
+      answer: 2,
+      explain: 'Tổ chức phi lợi nhuận đặt tính liêm chính và minh bạch tài chính lên hàng đầu; tuyệt đối không nhận quà gây xung đột lợi ích.'
+    },
+    {
+      q: 'Khi bạn chuyển sang một phòng ban hoặc dự án mới trong tổ chức, điều gì cần được thực hiện về mặt phân quyền tài liệu?',
+      options: [
+        'Giữ nguyên toàn bộ quyền tài liệu mật của phòng cũ để phòng khi cần',
+        'Bàn giao công việc phòng cũ; hệ thống BlueCore sẽ cập nhật phòng ban mới và thu hồi quyền nội bộ không còn liên quan',
+        'Tự sao chép toàn bộ thư mục phòng cũ sang Drive cá nhân trước khi chuyển',
+        'Không cần thay đổi gì về tài khoản'
+      ],
+      answer: 1,
+      explain: 'Nguyên tắc quyền tối thiểu (Least Privilege): chỉ giữ quyền truy cập đúng với phòng ban/dự án hiện đang phụ trách.'
+    },
+    {
+      q: 'Đối với nhân sự quen làm việc trên bảng tính Google Sheets (Personal Sheet của BlueDocument), đặc điểm nào sau đây là ĐÚNG?',
+      options: [
+        'Nhân viên có thể tự sửa tên quy trình hoặc xóa bớt dòng trên Personal Sheet',
+        'Personal Sheet là chế độ CHỈ ĐỌC, tự động cập nhật bản mới nhất và chỉ hiển thị tài liệu đúng quyền phòng ban',
+        'Personal Sheet hiển thị toàn bộ tài liệu mật của mọi phòng ban trong tổ chức',
+        'Có thể chia sẻ link Personal Sheet của mình cho người ngoài tổ chức xem cùng'
+      ],
+      answer: 1,
+      explain: 'Personal Sheet được khóa chỉ đọc và lọc Zero-Leakage đúng theo phòng ban của từng nhân sự.'
+    },
+    {
+      q: 'Khi tham gia một cuộc họp nội bộ hoặc làm việc nhóm, thói quen chuyên nghiệp nào giúp công việc hiệu quả nhất?',
+      options: [
+        'Đến đúng giờ, chuẩn bị trước nội dung liên quan và chốt rõ đầu việc – người phụ trách – thời hạn',
+        'Ngồi nghe cho đủ quân số, không cần ghi chú',
+        'Vừa họp vừa làm việc riêng không theo dõi',
+        'Chờ họp xong mới hỏi lại xem mình phải làm gì'
+      ],
+      answer: 0,
+      explain: 'Chuẩn bị trước và chốt rõ "Ai làm gì – Khi nào xong" giúp giảm họp thừa và tăng trách nhiệm thực thi.'
+    },
+    {
+      q: 'Tình huống: Bạn nhận thấy tiến độ một đầu việc được giao có nguy cơ trễ hạn do yếu tố khách quan. Cách xử lý chuyên nghiệp nhất là gì?',
+      options: [
+        'Im lặng cố làm cho đến sát giờ hạn mới báo là chưa xong',
+        'Báo sớm cho Quản lý trực tiếp ngay khi thấy rủi ro, nêu rõ nguyên nhân và đề xuất phương án xử lý/hỗ trợ',
+        'Nộp đại một bản sơ sài cho kịp giờ',
+        'Đổ lỗi hoàn toàn cho hoàn cảnh mà không đưa ra giải pháp'
+      ],
+      answer: 1,
+      explain: 'Báo sớm kèm giải pháp giúp quản lý kịp thời điều phối nguồn lực và bảo vệ mục tiêu chung.'
+    },
+    {
+      q: 'Khi sử dụng tài sản chung của tổ chức (laptop, máy chiếu, xe công tác, văn phòng phẩm), nhân viên có trách nhiệm gì?',
+      options: [
+        'Sử dụng tiết kiệm, bảo quản cẩn thận, đăng ký mượn/trả đúng quy định và báo ngay khi hư hỏng',
+        'Có thể mang về cho người thân sử dụng lâu dài',
+        'Nếu làm hỏng nhẹ thì cất đi không cần báo',
+        'Không cần đăng ký trước khi lấy dùng'
+      ],
+      answer: 0,
+      explain: 'Tài sản của tổ chức phi lợi nhuận được đóng góp từ các nhà tài trợ, cần được sử dụng minh bạch và tiết kiệm.'
+    },
+    {
+      q: 'Tình huống: Trong lúc đi địa bàn, bạn chỉ có điện thoại và mạng 4G chập chờn nhưng cần xem nhanh hạn mức tạm ứng. Cách nhanh nhất là gì?',
+      options: [
+        'Gọi điện hỏi lần lượt từng người ở văn phòng',
+        'Mở BlueDocument trên điện thoại, gõ không dấu "tam ung" để ra ngay tóm tắt 2 dòng và link bản chuẩn',
+        'Chờ tuần sau về văn phòng mới mở máy tính tìm',
+        'Tự ước lượng hạn mức theo kinh nghiệm ở công ty cũ'
+      ],
+      answer: 1,
+      explain: 'BlueDocument thiết kế Mobile-first với tìm kiếm tiếng Việt không dấu 0ms, rất thuận tiện khi đi địa bàn.'
+    },
+    {
+      q: 'Khi bàn giao công việc trước khi nghỉ phép dài ngày hoặc nghỉ việc, nhân viên bắt buộc phải làm gì?',
+      options: [
+        'Chỉ cần trả lại laptop vào ngày cuối cùng',
+        'Lập danh sách công việc đang dở dang, bàn giao quyền sở hữu tài liệu quan trọng và đầu mối liên hệ theo quy định',
+        'Xóa toàn bộ file mình từng tạo để làm sạch bộ nhớ',
+        'Gửi toàn bộ tài liệu nội bộ về Gmail cá nhân để lưu làm kỷ niệm'
+      ],
+      answer: 1,
+      explain: 'Bàn giao đầy đủ tài liệu và quyền sở hữu giúp tổ chức vận hành liên tục, không bị "tài liệu mồ côi".'
+    },
+    {
+      q: 'Việc tôn trọng sự đa dạng và xây dựng môi trường làm việc an toàn, không phân biệt đối xử thể hiện qua hành động nào?',
+      options: [
+        'Tôn trọng sự khác biệt về vùng miền, độ tuổi, giới tính, năng lực công nghệ và sẵn sàng hỗ trợ đồng nghiệp',
+        'Chê cười đồng nghiệp lớn tuổi khi họ chưa quen phần mềm mới',
+        'Chỉ hợp tác với những người cùng độ tuổi và sở thích',
+        'Nhận xét đời tư của đồng nghiệp trong giờ làm việc'
+      ],
+      answer: 0,
+      explain: 'Môi trường tôn trọng và hỗ trợ lẫn nhau là giá trị cốt lõi giúp tập thể 200 người gắn kết bền vững.'
+    },
+    {
+      q: 'Tình huống: Bạn thấy một văn bản trên máy tính văn phòng có ghi danh sách thông tin nhạy cảm của người thụ hưởng để hở trên bàn khi không có ai ngồi đó. Bạn nên làm gì?',
+      options: [
+        'Đọc xem có ai quen không rồi để nguyên đó',
+        'Chụp ảnh gửi vào nhóm chat hỏi xem của ai',
+        'Úp mặt tài liệu xuống/cất tạm an toàn và báo ngay cho người phụ trách hoặc Hành chính bảo quản đúng quy định',
+        'Bỏ mặc vì không phải bàn làm việc của mình'
+      ],
+      answer: 2,
+      explain: 'Bảo vệ dữ liệu người thụ hưởng áp dụng cả với hồ sơ giấy (Clean Desk Policy), không chỉ dữ liệu số.'
+    },
+    {
+      q: 'Mục đích chính của hệ thống quy trình, chính sách và BlueDocument trong tổ chức là gì?',
+      options: [
+        'Tạo thêm thủ tục giấy tờ rườm rà cho nhân viên',
+        'Giúp mọi người làm việc thống nhất, an toàn, minh bạch, tiết kiệm thời gian tìm kiếm và bảo vệ tốt nhất cho người thụ hưởng',
+        'Chỉ để phục vụ kiểm tra cuối năm',
+        'Thay thế hoàn toàn việc trao đổi giữa con người với nhau'
+      ],
+      answer: 1,
+      explain: 'Quy trình rõ ràng và dễ tra cứu giúp nhân viên yên tâm làm đúng ngay từ đầu và dồn thời gian cho sứ mệnh chính.'
+    }
+  ];
+</script>

@@ -172,18 +172,40 @@
   function renderOnboarding() {
     const sec = document.getElementById('onboardingSection');
     const list = document.getElementById('onboardingList');
-    if (!state.onboardingDocs.length) {
+    const quizBank = window.ONBOARDING_QUIZ_BANK || [];
+    if (!state.onboardingDocs.length && !quizBank.length) {
       sec.classList.add('hidden');
       return;
     }
     sec.classList.remove('hidden');
-    list.innerHTML = state.onboardingDocs.map((d, idx) =>
+
+    const docCards = state.onboardingDocs.map((d, idx) =>
       '<div class="onboarding-card" onclick="openDetailModal(\'' + escapeHtml(d.doc_id) + '\', \'\')">' +
       '<div class="ob-step">Bước ' + (idx + 1) + ' • ' + escapeHtml(d.group_name) + '</div>' +
       '<div class="ob-title">' + escapeHtml(d.title) + '</div>' +
       '<div class="ob-meta">Bản mới nhất: ' + escapeHtml(d.current_version) + '</div>' +
       '</div>'
-    ).join('');
+    );
+
+    if (quizBank.length > 0) {
+      const saved = getSavedQuizProgress();
+      const totalQ = quizBank.length;
+      const metaText = saved && saved.completed
+        ? ('Đã hoàn thành: ' + saved.score + '/' + totalQ + ' câu đúng')
+        : (saved && saved.answered > 0
+            ? ('Đang làm: ' + saved.score + '/' + totalQ + ' (câu ' + saved.answered + '/' + totalQ + ')')
+            : ('Chưa làm • 0/' + totalQ + ' câu hỏi'));
+
+      docCards.push(
+        '<div class="onboarding-card" onclick="openOnboardingQuizModal()">' +
+        '<div class="ob-step">Bước ' + (state.onboardingDocs.length + 1) + ' • Kiểm tra nhanh</div>' +
+        '<div class="ob-title">Bài test nhanh - Đảm bảo bạn đã nắm vững các yêu cầu</div>' +
+        '<div class="ob-meta">' + escapeHtml(metaText) + '</div>' +
+        '</div>'
+      );
+    }
+
+    list.innerHTML = docCards.join('');
   }
 
   function renderDocList(docs) {
@@ -705,6 +727,150 @@
       shakeBdTourAskCard({ target: { id: 'bdTourAskModal' } });
     }
   });
+
+  /* ==================== BÀI TEST NHANH ONBOARDING (30 CÂU TRẮC NGHIỆM) ==================== */
+  let quizState = { index: 0, score: 0, answeredCurrent: false };
+
+  function getQuizStorageKey() {
+    const email = (state.user && state.user.email) ? state.user.email : (state.demoEmail || 'guest');
+    return 'bluedoc_onboarding_quiz_v1_' + String(email).toLowerCase();
+  }
+
+  function getSavedQuizProgress() {
+    try {
+      const raw = localStorage.getItem(getQuizStorageKey());
+      return raw ? JSON.parse(raw) : null;
+    } catch (e) {
+      return null;
+    }
+  }
+
+  function saveQuizProgress(data) {
+    try { localStorage.setItem(getQuizStorageKey(), JSON.stringify(data)); } catch (e) {}
+  }
+
+  function openOnboardingQuizModal() {
+    const bank = window.ONBOARDING_QUIZ_BANK || [];
+    if (!bank.length) return;
+    const saved = getSavedQuizProgress();
+    if (saved && !saved.completed && saved.answered > 0 && saved.answered < bank.length) {
+      quizState = { index: saved.answered, score: saved.score || 0, answeredCurrent: false };
+    } else {
+      quizState = { index: 0, score: 0, answeredCurrent: false };
+    }
+    document.getElementById('quizActiveView').classList.remove('hidden');
+    document.getElementById('quizResultView').classList.add('hidden');
+    renderOnboardingQuizQuestion();
+    document.getElementById('quizModal').classList.remove('hidden');
+  }
+
+  function restartOnboardingQuiz() {
+    quizState = { index: 0, score: 0, answeredCurrent: false };
+    saveQuizProgress({ answered: 0, score: 0, completed: false });
+    document.getElementById('quizActiveView').classList.remove('hidden');
+    document.getElementById('quizResultView').classList.add('hidden');
+    renderOnboardingQuizQuestion();
+    renderOnboarding();
+  }
+
+  function renderOnboardingQuizQuestion() {
+    const bank = window.ONBOARDING_QUIZ_BANK || [];
+    const total = bank.length;
+    const item = bank[quizState.index];
+    if (!item) return;
+
+    quizState.answeredCurrent = false;
+    document.getElementById('quizCounter').textContent = 'Câu ' + (quizState.index + 1) + ' / ' + total;
+    document.getElementById('quizScoreLive').textContent = 'Đúng: ' + quizState.score + '/' + total;
+    document.getElementById('quizProgressFill').style.width = Math.round(((quizState.index) / total) * 100) + '%';
+    document.getElementById('quizQuestionText').textContent = item.q;
+
+    const labels = ['A', 'B', 'C', 'D'];
+    document.getElementById('quizOptionsBox').innerHTML = item.options.map((opt, idx) =>
+      '<button type="button" class="quiz-opt-btn" id="quizOpt_' + idx + '" onclick="selectOnboardingQuizAnswer(' + idx + ')">' +
+        '<strong>' + labels[idx] + '.</strong> ' + escapeHtml(opt) +
+      '</button>'
+    ).join('');
+
+    const fb = document.getElementById('quizFeedbackBox');
+    fb.classList.add('hidden');
+    fb.className = 'quiz-feedback hidden';
+    const nextBtn = document.getElementById('btnQuizNext');
+    nextBtn.classList.add('hidden');
+    nextBtn.textContent = (quizState.index === total - 1) ? 'Xem kết quả ›' : 'Tiếp theo ›';
+  }
+
+  function selectOnboardingQuizAnswer(selectedIdx) {
+    if (quizState.answeredCurrent) return;
+    quizState.answeredCurrent = true;
+
+    const bank = window.ONBOARDING_QUIZ_BANK || [];
+    const total = bank.length;
+    const item = bank[quizState.index];
+    const isCorrect = (selectedIdx === item.answer);
+
+    // Khóa cả 4 nút và tô màu đúng (xanh) / sai (đỏ + hiện đáp án đúng)
+    for (let i = 0; i < item.options.length; i++) {
+      const b = document.getElementById('quizOpt_' + i);
+      if (!b) continue;
+      b.disabled = true;
+      if (i === item.answer) {
+        b.classList.add('quiz-opt-correct');
+      } else if (i === selectedIdx && !isCorrect) {
+        b.classList.add('quiz-opt-wrong');
+      }
+    }
+
+    if (isCorrect) quizState.score++;
+    document.getElementById('quizScoreLive').textContent = 'Đúng: ' + quizState.score + '/' + total;
+    document.getElementById('quizProgressFill').style.width = Math.round(((quizState.index + 1) / total) * 100) + '%';
+
+    const fb = document.getElementById('quizFeedbackBox');
+    const labels = ['A', 'B', 'C', 'D'];
+    if (isCorrect) {
+      fb.className = 'quiz-feedback quiz-fb-ok';
+      fb.innerHTML = '<strong>✓ Chính xác!</strong> ' + escapeHtml(item.explain || '');
+    } else {
+      fb.className = 'quiz-feedback quiz-fb-err';
+      fb.innerHTML = '<strong>✕ Chưa chính xác.</strong> Đáp án đúng là <strong>' + labels[item.answer] + '</strong>. ' + escapeHtml(item.explain || '');
+    }
+
+    const isLast = (quizState.index >= total - 1);
+    saveQuizProgress({ answered: quizState.index + 1, score: quizState.score, completed: isLast });
+    renderOnboarding();
+
+    document.getElementById('btnQuizNext').classList.remove('hidden');
+  }
+
+  function nextOnboardingQuizQuestion() {
+    const bank = window.ONBOARDING_QUIZ_BANK || [];
+    if (quizState.index < bank.length - 1) {
+      quizState.index++;
+      renderOnboardingQuizQuestion();
+      return;
+    }
+
+    // Hiển thị màn hình tổng kết điểm
+    const total = bank.length;
+    const pct = Math.round((quizState.score / total) * 100);
+    document.getElementById('quizActiveView').classList.add('hidden');
+    document.getElementById('quizResultView').classList.remove('hidden');
+    document.getElementById('quizResultScore').textContent = quizState.score + ' / ' + total + ' (' + pct + '%)';
+
+    if (pct >= 80) {
+      document.getElementById('quizResultEmoji').textContent = '🎉';
+      document.getElementById('quizResultTitle').textContent = 'Xuất sắc! Bạn đã nắm vững quy định tổ chức';
+      document.getElementById('quizResultDesc').textContent = 'Bạn đã vượt qua bài kiểm tra nhanh kiến thức Onboarding. Hãy luôn tra cứu bản mới nhất trên BlueDocument khi làm việc nhé!';
+    } else {
+      document.getElementById('quizResultEmoji').textContent = '📘';
+      document.getElementById('quizResultTitle').textContent = 'Bạn đã hoàn thành bài kiểm tra!';
+      document.getElementById('quizResultDesc').textContent = 'Bạn nên đọc lại nhanh các tài liệu trong mục "Bắt đầu tại đây" rồi thử làm lại để đạt từ 80% trở lên nhé.';
+    }
+
+    saveQuizProgress({ answered: total, score: quizState.score, completed: true });
+    renderOnboarding();
+    try { google.script.run.logOnboardingQuizResult(quizState.score, total, state.demoEmail); } catch (e) {}
+  }
 
   window.onload = loadDashboard;
 </script>
