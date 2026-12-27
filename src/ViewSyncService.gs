@@ -99,6 +99,7 @@ function provisionSinglePersonalSheet_(userObj, rowIndex, usersSheetParam, allDo
     file.setSharing(DriveApp.Access.PRIVATE, DriveApp.Permission.NONE);
     file.setShareableByEditors(false);
     grantViewerIfRealEmail_(file, userObj.email);
+    sendPersonalSheetWelcomeEmail_(userObj, personalSs.getUrl());
 
     if (rowIndex) {
       usersSheet.getRange(rowIndex, 9).setValue(sheetId);
@@ -323,6 +324,40 @@ function grantViewerIfRealEmail_(file, email) {
     Logger.log('   -> Đã cấp quyền CHỈ XEM (Viewer) trên Drive cho Gmail: ' + email);
   } catch (e) {
     Logger.log('   -> Không thể cấp quyền Viewer cho ' + email + ': ' + e.toString());
+  }
+}
+
+function sendPersonalSheetWelcomeEmail_(userObj, sheetUrl) {
+  const email = String((userObj && userObj.email) || '').trim().toLowerCase();
+  if (!email || email.endsWith('@demo.org') || !sheetUrl) return;
+  try {
+    const fullName = String((userObj && userObj.full_name) || email);
+    const subject = '[BlueDocument] Bảng tính tra cứu quy trình cá nhân của bạn đã sẵn sàng';
+    const plainBody = [
+      'Xin chào ' + fullName + ',',
+      '',
+      'Hệ thống BlueDocument đã tạo sẵn bảng tính Google Sheets tra cứu quy trình & chính sách dành riêng cho bạn (chế độ chỉ đọc, luôn tự động cập nhật bản mới nhất).',
+      '',
+      'Mở bảng tính tại đây: ' + sheetUrl,
+      '',
+      'Mẹo sử dụng: Bạn có thể bấm biểu tượng Ngôi sao (Bookmark) trên trình duyệt hoặc tìm file "[CHỈ XEM] BlueDocument" trong Google Drive -> mục "Được chia sẻ với tôi".',
+    ].join('\n');
+
+    const htmlBody =
+      '<div style="font-family:Arial,sans-serif;max-width:600px;border:1px solid #cbd5e1;border-radius:10px;overflow:hidden;">' +
+        '<div style="background:#0f4c81;color:#fff;padding:16px 20px;font-size:16px;font-weight:700;">📄 BlueDocument — Bảng tính tra cứu cá nhân</div>' +
+        '<div style="padding:18px 20px;color:#1e293b;font-size:14px;line-height:1.6;">' +
+          '<p style="margin:0 0 12px;">Xin chào <strong>' + fullName + '</strong>,</p>' +
+          '<p style="margin:0 0 14px;">Hệ thống đã tạo riêng cho bạn bảng tính Google Sheets tra cứu các quy trình &amp; chính sách mới nhất đúng theo phòng ban của bạn.</p>' +
+          '<p style="margin:0 0 16px;"><a href="' + sheetUrl + '" style="display:inline-block;background:#0f4c81;color:#fff;text-decoration:none;padding:10px 18px;border-radius:8px;font-weight:700;">📊 MỞ BẢNG TÍNH BLUEDOCUMENT CÁ NHÂN</a></p>' +
+          '<p style="margin:0;font-size:12.5px;color:#64748b;">Mẹo: Bạn có thể lưu dấu trang (Bookmark) link này hoặc mở trong <strong>Google Drive → Được chia sẻ với tôi</strong>.</p>' +
+        '</div>' +
+      '</div>';
+
+    MailApp.sendEmail({ to: email, subject: subject, body: plainBody, htmlBody: htmlBody });
+    logActivity('system', 'PERSONAL_SHEET_EMAIL_SENT', email, 1);
+  } catch (e) {
+    Logger.log('Welcome email skipped for ' + email + ': ' + e.toString());
   }
 }
 
