@@ -89,6 +89,7 @@
         renderCategories();
         renderOnboarding();
         renderDocList(state.documents);
+        onBdLoadedForTour();
 
         // Hỗ trợ mở thẳng deep-link (VD: ?doc=DOC-FIN-001&v=v1.0 để test cảnh báo bản cũ)
         if (window.__INITIAL_DOC_ID__) {
@@ -490,6 +491,171 @@
   function closeModalOnBackdrop(e, id) {
     if (e.target.id === id) closeModal(id);
   }
+
+  /* ==================== CHẾ ĐỘ HƯỚNG DẪN TƯƠNG TÁC (BLUEDOCUMENT DEMO) ==================== */
+  const BD_TOUR_KEY = 'bluedoc_demo_tour_seen_v1';
+  let bdTour = { active: false, step: 0, asked: false };
+
+  function getBdTourSteps() {
+    const canEdit = !document.getElementById('btnNewDoc').classList.contains('hidden');
+    return [
+      {
+        selector: '#demoBar',
+        title: '1. Đổi vai trò & Kiểm chứng Zero-Leakage (Anh Đức)',
+        html: 'Chọn <strong>tài khoản Gmail bạn vừa tạo trên BlueCore</strong> (hoặc chuyển giữa các phòng ban khác nhau) tại thanh này.<br/>Bạn sẽ thấy tài liệu <strong>🔒 Nội bộ phòng khác biến mất hoàn toàn</strong> — người không có quyền không thấy kể cả tên file!',
+      },
+      {
+        selector: '#searchInput',
+        title: '2. Tìm kiếm tức thì 0ms không dấu (Chị Mai — Địa bàn)',
+        html: 'Dành cho nhân viên đi địa bàn dùng điện thoại: gõ tiếng Việt không dấu như <strong>tam ung</strong> hoặc <strong>bao ve tre em</strong> để lọc ngay kết quả bản mới nhất trong tích tắc.',
+        extraHtml: '<button type="button" class="btn btn-secondary" style="padding:5px 10px;font-size:12px;" onclick="demoQuickSearch(\'tam ung\')">⚡ Thử gõ "tam ung"</button>' +
+                   '<button type="button" class="btn btn-secondary" style="padding:5px 10px;font-size:12px;" onclick="demoQuickSearch(\'\')">✕ Xóa lọc</button>',
+      },
+      {
+        selector: '#onboardingSection',
+        title: '3. Khu vực "Bắt đầu tại đây" (Anh Nam — Trưởng dự án)',
+        html: 'Nhân viên mới vào chỉ cần nhìn khu vực này là biết ngay <strong>những quy trình cốt lõi cần đọc trước</strong> theo đúng thứ tự của tổ chức và dự án mình tham gia.',
+      },
+      {
+        selector: '#docList',
+        title: '4. Mở file thật, Phiên bản & Ngừng áp dụng (Chị Hà)',
+        html: 'Mỗi thẻ tài liệu hiển thị rõ <strong>phiên bản đang hiệu lực</strong>, <strong>lượt mở</strong> và nút mở thẳng file Google Docs thật (đã được tự cấp quyền Drive). Nếu mở nhầm link bản cũ, hệ thống sẽ hiện cảnh báo đỏ dẫn về bản mới nhất!',
+      },
+      {
+        selector: canEdit ? '#btnNewDoc' : '#demoBar',
+        title: '5. Cập nhật 30 giây & Trợ lý AI Gemini (Chị Lan)',
+        html: canEdit
+          ? 'Bấm nút <strong>+ Thêm / Cập nhật</strong> đang phát sáng → dán link Google Docs → bấm <strong>✨ AI Tóm tắt &amp; So sánh</strong> để AI tự điền tóm tắt, từ khóa không dấu &amp; so sánh bản cũ.<br/><em>Bảo mật Child-Safe:</em> AI tự động bị chặn nếu tài liệu là <code>GROUP_ONLY</code> hoặc chứa <code>PII</code>.'
+          : 'Tài khoản hiện tại đang ở vai trò <strong>STAFF</strong> (chỉ xem). Hãy đổi sang vai trò <strong>ADMIN / EDITOR / LEAD</strong> ở thanh trên cùng để thấy nút <strong>+ Thêm / Cập nhật</strong> và thử <strong>✨ AI Tóm tắt &amp; So sánh</strong>!',
+        extraHtml: canEdit
+          ? '<button type="button" class="btn btn-primary" style="padding:5px 10px;font-size:12px;" onclick="openEditorModal(null)">✨ Mở thử form Thêm / AI</button>'
+          : '',
+      },
+      {
+        selector: null,
+        title: '6. Hoàn tất hướng dẫn Demo BlueDocument!',
+        html: '🎉 Bạn đã nắm trọn toàn bộ luồng vận hành khép kín giữa <strong>BlueCore</strong> và <strong>BlueDocument</strong>.<br/>Hãy tự do trải nghiệm tìm kiếm, đổi vai trò, mở tài liệu hoặc thử nút <strong>🎓 Hướng dẫn Demo</strong> bất cứ lúc nào cần xem lại!',
+        isFinal: true,
+      },
+    ];
+  }
+
+  function demoQuickSearch(kw) {
+    const inp = document.getElementById('searchInput');
+    if (inp) {
+      inp.value = kw;
+      onSearchInput();
+    }
+  }
+
+  function onBdLoadedForTour() {
+    if (bdTour.active) {
+      renderBdTourStep();
+      return;
+    }
+    if (!bdTour.asked) {
+      bdTour.asked = true;
+      let seen = false;
+      try { seen = localStorage.getItem(BD_TOUR_KEY) === '1'; } catch (e) {}
+      if (!seen) {
+        document.getElementById('bdTourAskModal').classList.remove('hidden');
+      }
+    }
+  }
+
+  function shakeBdTourAskCard(e) {
+    if (e && e.target && e.target.id === 'bdTourAskModal') {
+      const card = document.getElementById('bdTourAskCard');
+      card.classList.remove('bd-tour-shake');
+      void card.offsetWidth;
+      card.classList.add('bd-tour-shake');
+    }
+  }
+
+  function acceptBdTour() {
+    try { localStorage.setItem(BD_TOUR_KEY, '1'); } catch (e) {}
+    document.getElementById('bdTourAskModal').classList.add('hidden');
+    startBdTour(0);
+  }
+
+  function declineBdTour() {
+    try { localStorage.setItem(BD_TOUR_KEY, '1'); } catch (e) {}
+    document.getElementById('bdTourAskModal').classList.add('hidden');
+  }
+
+  function clearBdTourHighlights() {
+    document.querySelectorAll('.bd-tour-highlight').forEach(el => el.classList.remove('bd-tour-highlight'));
+  }
+
+  function startBdTour(stepIdx) {
+    bdTour.active = true;
+    bdTour.step = stepIdx || 0;
+    document.getElementById('bdTourCoach').classList.remove('hidden');
+    renderBdTourStep();
+  }
+
+  function renderBdTourStep() {
+    const steps = getBdTourSteps();
+    const idx = Math.max(0, Math.min(bdTour.step, steps.length - 1));
+    bdTour.step = idx;
+    const s = steps[idx];
+
+    clearBdTourHighlights();
+    if (s.selector) {
+      const el = document.querySelector(s.selector);
+      if (el && !el.classList.contains('hidden')) {
+        el.classList.add('bd-tour-highlight');
+        try { el.scrollIntoView({ behavior: 'smooth', block: 'center' }); } catch (e) {}
+      }
+    }
+
+    document.getElementById('bdTourBadge').textContent = 'Bước ' + (idx + 1) + ' / ' + steps.length;
+    document.getElementById('bdTourTitle').textContent = s.title;
+    document.getElementById('bdTourBody').innerHTML = s.html;
+
+    const extraEl = document.getElementById('bdTourExtra');
+    if (s.extraHtml) {
+      extraEl.innerHTML = s.extraHtml;
+      extraEl.classList.remove('hidden');
+    } else {
+      extraEl.innerHTML = '';
+      extraEl.classList.add('hidden');
+    }
+
+    document.getElementById('bdTourPrev').disabled = (idx === 0);
+    document.getElementById('bdTourNext').textContent = s.isFinal ? '🎉 Kết thúc Demo' : 'Tiếp theo ›';
+  }
+
+  function nextBdTourStep() {
+    const steps = getBdTourSteps();
+    if (bdTour.step >= steps.length - 1) {
+      endBdTour();
+      return;
+    }
+    bdTour.step++;
+    renderBdTourStep();
+  }
+
+  function prevBdTourStep() {
+    if (bdTour.step > 0) {
+      bdTour.step--;
+      renderBdTourStep();
+    }
+  }
+
+  function endBdTour() {
+    bdTour.active = false;
+    clearBdTourHighlights();
+    document.getElementById('bdTourCoach').classList.add('hidden');
+  }
+
+  // Chặn phím ESC đóng hộp thoại hỏi Demo bắt buộc
+  document.addEventListener('keydown', function (ev) {
+    if (ev.key === 'Escape' && !document.getElementById('bdTourAskModal').classList.contains('hidden')) {
+      ev.preventDefault();
+      shakeBdTourAskCard({ target: { id: 'bdTourAskModal' } });
+    }
+  });
 
   window.onload = loadDashboard;
 </script>
