@@ -92,11 +92,25 @@ function generateDocMetadataWithAI(payload, demoEmail) {
     const callResult = callGeminiWithAutoModelFallback_(apiKey, configuredModel, prompt);
     if (!callResult.ok) {
       const friendlyReason = formatFriendlyAiError_(callResult.code, callResult.model, callResult.rawMessage || callResult.message);
-      // Nếu Google Gemini quá tải tạm thời (503/429/500) -> tự dùng trích xuất cục bộ NHƯNG báo rõ nguyên nhân cho người dùng!
+      // Tự động gửi cảnh báo kỹ thuật tới bộ phận IT (có cooldown 15 phút chống spam trong AlertService.gs)
+      try {
+        sendP0AlertEmail(
+          'AI_GEMINI_ERR_' + String(callResult.code || 'UNKNOWN'),
+          'Sự cố dịch vụ Gemini AI trên BlueDocument (HTTP ' + callResult.code + ')',
+          'Người thao tác: ' + user.email +
+          '\nModel: ' + (callResult.model || configuredModel) +
+          '\nHTTP Code: ' + callResult.code +
+          '\nChi tiết kỹ thuật: ' + String(callResult.message || '') +
+          '\nKhuyến nghị IT: Kiểm tra hạn mức (Quota) / trạng thái Gemini API hoặc nâng cấp Pay-as-you-go trên Google AI Studio.',
+          false
+        );
+      } catch (alertErr) {}
+
+      // Nếu Google Gemini quá tải/hết hạn mức tạm thời -> vẫn tạm điền trích xuất cơ bản để không gián đoạn công việc
       if (callResult.code === 503 || callResult.code === 429 || callResult.code === 500) {
         const fb = buildLocalFallbackAiResult_(title, newText, oldText, oldVersion, docId !== '');
         fb.warning = true;
-        fb.message = friendlyReason + ' (Hệ thống đã tạm trích xuất tóm tắt & từ khóa cơ bản từ ' + newText.length + ' ký tự Google Docs.)';
+        fb.message = friendlyReason + ' (Hệ thống đã tạm điền tóm tắt cơ bản từ nội dung tài liệu để bạn tiếp tục công việc.)';
         return fb;
       }
       return { ok: false, message: friendlyReason };
@@ -178,24 +192,17 @@ function callGeminiWithAutoModelFallback_(apiKey, preferredModel, prompt) {
   return attempt;
 }
 
-function formatFriendlyAiError_(code, modelName, rawMsg) {
-  const m = modelName ? (' [' + modelName + ']') : '';
-  if (code === 503) {
-    return '⚠️ Máy chủ Gemini AI (gói miễn phí) đang quá tải tạm thời (HTTP 503' + m + '). Hãy thử bấm lại sau vài giây, hoặc sử dụng Gemini API trả phí (Pay-as-you-go) để ổn định 24/7.';
-  }
+function formatFriendlyAiError_(code) {
   if (code === 429) {
-    return '⚠️ Đã hết hạn mức lượt gọi miễn phí của Gemini API (HTTP 429' + m + '). Vui lòng chờ 1 phút rồi thử lại, hoặc nâng cấp lên Gemini API trả phí (Pay-as-you-go).';
+    return '⚠️ Hạn mức Gemini API đã đạt giới hạn. Cảnh báo đã được gửi tự động đến bộ phận IT, vui lòng thử lại sau ít phút.';
   }
-  if (code === 400 || code === 401 || code === 403) {
-    return '⛔ GEMINI_API_KEY không hợp lệ hoặc chưa được cấp quyền (HTTP ' + code + '). Vui lòng kiểm tra lại GEMINI_API_KEY trong Apps Script → Project Settings → Script Properties.';
+  if (code === 503 || code === 500) {
+    return '⚠️ Dịch vụ AI hiện đang tạm thời quá tải. Cảnh báo đã được gửi đến bộ phận IT, vui lòng thử lại sau ít phút.';
   }
-  if (code === 404) {
-    return '⛔ Model Gemini' + m + ' không khả dụng (HTTP 404). Vui lòng kiểm tra lại cài đặt GEMINI_MODEL hoặc API Key trên Google AI Studio.';
+  if (code === 400 || code === 401 || code === 403 || code === 404) {
+    return '⚠️ Dịch vụ AI hiện đang tạm ngưng để kiểm tra cấu hình. Cảnh báo đã được gửi đến bộ phận IT, vui lòng thử lại sau.';
   }
-  if (code === 500) {
-    return '⚠️ Máy chủ Google Gemini gặp lỗi nội bộ tạm thời (HTTP 500' + m + '). Vui lòng thử lại sau ít giây.';
-  }
-  return '⚠️ Không thể gọi Gemini AI (HTTP ' + code + m + '): ' + String(rawMsg || '').slice(0, 160);
+  return '⚠️ Dịch vụ AI tạm thời không phản hồi. Cảnh báo đã được gửi đến bộ phận IT, vui lòng thử lại sau.';
 }
 
 function invokeGeminiGenerateContent_(apiKey, modelName, prompt) {
