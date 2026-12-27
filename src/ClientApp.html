@@ -434,12 +434,29 @@
     google.script.run.trackDocumentOpen(docId, state.demoEmail);
   }
 
+  function showAiAssistStatus(type, msg) {
+    const noteBox = document.getElementById('aiAssistNote');
+    noteBox.textContent = msg;
+    if (type === 'error') {
+      noteBox.style.background = '#fef2f2';
+      noteBox.style.color = '#991b1b';
+      noteBox.style.borderColor = '#fecaca';
+    } else if (type === 'loading') {
+      noteBox.style.background = '#eff6ff';
+      noteBox.style.color = '#1e40af';
+      noteBox.style.borderColor = '#bfdbfe';
+    } else {
+      noteBox.style.background = '#f0fdf4';
+      noteBox.style.color = '#166534';
+      noteBox.style.borderColor = '#86efac';
+    }
+    noteBox.classList.remove('hidden');
+  }
+
   function runAiAssistOnDoc() {
     const btn = document.getElementById('btnAiAssist');
     const errBox = document.getElementById('editorError');
-    const noteBox = document.getElementById('aiAssistNote');
     errBox.classList.add('hidden');
-    noteBox.classList.add('hidden');
 
     const scopeParts = (document.getElementById('editGroup').value || 'PUBLIC|GRP_ALL').split('|');
     const payload = {
@@ -451,35 +468,40 @@
     };
 
     if (!payload.file_url.trim()) {
-      errBox.textContent = 'Vui lòng dán Đường dẫn Google Docs trước khi bấm ✨ AI Tóm tắt & So sánh.';
-      errBox.classList.remove('hidden');
+      showAiAssistStatus('error', '⚠️ Vui lòng dán Đường dẫn Google Docs trước khi bấm ✨ AI Tóm tắt & So sánh.');
       return;
     }
 
     btn.disabled = true;
     btn.textContent = '⏳ AI đang đọc & so sánh...';
+    showAiAssistStatus('loading', '⏳ Đang trích xuất văn bản Google Docs và gọi Gemini AI (khoảng 3–8 giây)...');
 
     google.script.run
       .withSuccessHandler(function (res) {
         btn.disabled = false;
         btn.textContent = '✨ AI Tóm tắt & So sánh';
         if (!res || !res.ok) {
-          errBox.textContent = res ? res.message : 'AI không thể phân tích tài liệu.';
+          const errMsg = res ? res.message : 'AI không thể phân tích tài liệu.';
+          showAiAssistStatus('error', errMsg);
+          errBox.textContent = errMsg;
           errBox.classList.remove('hidden');
+          showToast(errMsg);
           return;
         }
         if (res.summary) document.getElementById('editSummary').value = res.summary;
         if (res.keywords) document.getElementById('editKeywords').value = res.keywords;
         if (res.change_note) document.getElementById('editChangeNote').value = res.change_note;
-        noteBox.textContent = res.message;
-        noteBox.classList.remove('hidden');
+        showAiAssistStatus('success', res.message);
         showToast('AI đã điền xong Tóm tắt, Từ khóa & Ghi chú thay đổi!');
       })
       .withFailureHandler(function (err) {
         btn.disabled = false;
         btn.textContent = '✨ AI Tóm tắt & So sánh';
-        errBox.textContent = 'Lỗi gọi AI: ' + err.message;
+        const errMsg = 'Lỗi gọi AI: ' + (err && err.message ? err.message : String(err));
+        showAiAssistStatus('error', errMsg);
+        errBox.textContent = errMsg;
         errBox.classList.remove('hidden');
+        showToast(errMsg);
       })
       .generateDocMetadataWithAI(payload, state.demoEmail);
   }

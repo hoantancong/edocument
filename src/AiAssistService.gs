@@ -95,21 +95,23 @@ function generateDocMetadataWithAI(payload, demoEmail) {
     }
 
     const usedModel = callResult.model;
-    const rawJsonText = String(callResult.text || '{}')
+    const cleaned = String(callResult.text || '{}')
       .replace(/^```(?:json)?\s*/i, '')
       .replace(/\s*```$/i, '')
       .trim();
-    const aiData = JSON.parse(rawJsonText || '{}');
-    logActivity(user.email, 'AI_ASSIST_DOC', (docId || 'NEW') + ' | model=' + usedModel, 1);
+    const jsonMatch = cleaned.match(/\{[\s\S]*\}/);
+    const aiData = JSON.parse(jsonMatch ? jsonMatch[0] : (cleaned || '{}'));
+    logActivity(user.email, 'AI_ASSIST_DOC', (docId || 'NEW') + ' | model=' + usedModel + ' | chars=' + newText.length, 1);
 
     return {
       ok: true,
       mode: 'GEMINI_AI',
       model: usedModel,
+      chars_read: newText.length,
       summary: String(aiData.summary || '').trim(),
       keywords: String(aiData.keywords || '').trim(),
       change_note: String(aiData.change_note || '').trim(),
-      message: '✨ Gemini AI (' + usedModel + ') đã tự động tóm tắt, sinh từ khóa' + (docId ? ' & so sánh với bản ' + oldVersion : '') + '!',
+      message: '✨ Gemini AI (' + usedModel + ') đã đọc ' + newText.length + ' ký tự & tự động điền tóm tắt, từ khóa' + (docId ? ' + so sánh bản ' + oldVersion : '') + '!',
     };
   } catch (e) {
     return { ok: false, message: 'Không thể gọi Gemini AI: ' + e.toString().slice(0, 180) };
@@ -191,12 +193,12 @@ function invokeGeminiGenerateContent_(apiKey, modelName, prompt) {
   }
 
   const parsedResp = JSON.parse(raw);
-  const jsonText = parsedResp.candidates &&
-                   parsedResp.candidates[0] &&
-                   parsedResp.candidates[0].content &&
-                   parsedResp.candidates[0].content.parts &&
-                   parsedResp.candidates[0].content.parts[0] &&
-                   parsedResp.candidates[0].content.parts[0].text;
+  const parts = (parsedResp.candidates &&
+                 parsedResp.candidates[0] &&
+                 parsedResp.candidates[0].content &&
+                 parsedResp.candidates[0].content.parts) || [];
+  const textParts = parts.filter(p => p && p.text && !p.thought).map(p => String(p.text));
+  const jsonText = textParts.length ? textParts.join('\n') : (parts[0] && parts[0].text ? String(parts[0].text) : '{}');
 
   return { ok: true, code: code, model: cleanModel, text: jsonText || '{}' };
 }
