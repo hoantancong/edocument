@@ -32,7 +32,7 @@ function generateDocMetadataWithAI(payload, demoEmail) {
   if (scope === 'GROUP_ONLY') {
     return {
       ok: false,
-      message: '⛔ Đã chặn AI: Tài liệu nội bộ phòng ban (GROUP_ONLY) được khóa Zero-Leakage, không gửi nội dung ra ngoài AI!',
+      message: '⛔ Đã chặn AI: Ô "Phạm vi bảo mật" đang chọn là NỘI BỘ NHÓM (GROUP_ONLY). Để bảo mật Zero-Leakage, AI chỉ phân tích tài liệu "Toàn tổ chức (Công khai)" — hãy đổi Phạm vi bảo mật sang "Toàn tổ chức (Công khai)" (hoặc chuyển sang vai trò ADMIN/EDITOR) rồi bấm lại!',
     };
   }
 
@@ -246,13 +246,26 @@ function scoreGeminiModel_(id) {
 function readGoogleDocTextSafe_(url, maxChars) {
   const fileId = extractDriveFileId(url);
   if (!fileId) return '';
+  const limit = maxChars || 10000;
   try {
     const doc = DocumentApp.openById(fileId);
     const text = doc.getBody().getText() || '';
-    return text.replace(/\s+/g, ' ').trim().slice(0, maxChars || 10000);
-  } catch (e) {
-    return '';
-  }
+    if (text.trim()) return text.replace(/\s+/g, ' ').trim().slice(0, limit);
+  } catch (e) {}
+
+  // Fallback cho Google Docs chia sẻ công khai (Anyone with link) của tài khoản khác
+  try {
+    const exportUrl = 'https://docs.google.com/document/d/' + encodeURIComponent(fileId) + '/export?format=txt';
+    const resp = UrlFetchApp.fetch(exportUrl, { method: 'get', muteHttpExceptions: true });
+    if (resp.getResponseCode() === 200) {
+      const txt = resp.getContentText() || '';
+      if (txt && txt.indexOf('<!DOCTYPE html') === -1 && txt.indexOf('<html') === -1) {
+        return txt.replace(/\s+/g, ' ').trim().slice(0, limit);
+      }
+    }
+  } catch (e2) {}
+
+  return '';
 }
 
 function buildLocalFallbackAiResult_(title, newText, oldText, oldVersion, isUpdate) {
